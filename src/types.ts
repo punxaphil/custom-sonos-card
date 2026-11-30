@@ -301,22 +301,12 @@ export interface TemplateResult<T = string[]> {
   result: T;
 }
 
-interface HassEntityExtended {
-  platform: string;
-}
-
-export interface HomeAssistantWithEntities extends HomeAssistant {
-  entities: {
-    [entity_id: string]: HassEntityExtended;
-  };
-}
-
 export type EntityNameItem = { type: 'entity' | 'device' | 'parent_device' | 'area' | 'floor' } | { type: 'text'; text: string };
 
 export type EntityName = string | EntityNameItem | EntityNameItem[];
 
 export interface HomeAssistantWithEntityNames extends HomeAssistant {
-  formatEntityName: (hassEntity: HassEntity, name?: EntityName) => string | undefined;
+  formatEntityName: (hassEntity: HassEntity, name?: EntityName) => string;
 }
 
 export type GetQueueResponse = {

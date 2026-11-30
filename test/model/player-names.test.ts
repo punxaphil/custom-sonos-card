@@ -46,7 +46,7 @@ describe('player name parts', () => {
   });
 
   it.each(['', '   ', undefined])('uses the default name when selected parts are missing: %j', (missingName) => {
-    const formatter = vi.fn((_state: HassEntity, name?: EntityName) => (name === undefined ? 'Sonos' : missingName));
+    const formatter = vi.fn((_state: HassEntity, name?: EntityName) => (name === undefined ? 'Sonos' : (missingName as string)));
     expect(getPlayerName(hass(formatter), entity(), config({ entityName: { type: 'area' } }))).toBe('Sonos');
   });
 

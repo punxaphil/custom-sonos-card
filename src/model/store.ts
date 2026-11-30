@@ -3,15 +3,7 @@ import HassService from '../services/hass-service';
 import { SESSION_STORAGE_PLAYER_ID } from '../constants';
 import MediaBrowseService from '../services/media-browse-service';
 import MediaControlService from '../services/media-control-service';
-import {
-  CardConfig,
-  ConfigPredefinedGroup,
-  ConfigPredefinedGroupPlayer,
-  HomeAssistantWithEntities,
-  PredefinedGroup,
-  PredefinedGroupPlayer,
-  Section,
-} from '../types';
+import { CardConfig, ConfigPredefinedGroup, ConfigPredefinedGroupPlayer, PredefinedGroup, PredefinedGroupPlayer, Section } from '../types';
 import { entityMatchMxmp, entityMatchSonos, getGroupPlayerIds, isSonosCard, sortEntities, supportsTurnOn } from '../utils/utils';
 import { getAllMediaPlayers, isGroupPlayer } from '../utils/group-member-utils';
 import { MediaPlayer } from './media-player';
@@ -119,16 +111,15 @@ export default class Store {
   }
 
   public getMediaPlayerHassEntities(hass: HomeAssistant) {
-    const hassWithEntities = hass as HomeAssistantWithEntities;
     const filtered = Object.values(hass.states).filter((hassEntity) => {
       if (hassEntity.entity_id.includes('media_player')) {
         if (this.config.allowPlayerVolumeEntityOutsideOfGroup && hassEntity.entity_id === this.config.player?.volumeEntityId) {
           return true;
         }
         if (isSonosCard(this.config)) {
-          return entityMatchSonos(this.config, hassEntity, hassWithEntities);
+          return entityMatchSonos(this.config, hassEntity, hass);
         } else {
-          return entityMatchMxmp(this.config, hassEntity, hassWithEntities);
+          return entityMatchMxmp(this.config, hassEntity, hass);
         }
       }
       return false;

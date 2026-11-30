@@ -1,3 +1,4 @@
+import { HomeAssistant } from 'custom-card-helpers';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   dispatchActivePlayerId,
@@ -10,7 +11,7 @@ import {
   getWidth,
 } from '../../src/utils/utils';
 import { HassEntity } from 'home-assistant-js-websocket';
-import { CardConfig, HomeAssistantWithEntities, PredefinedGroup, Section } from '../../src/types';
+import { CardConfig, PredefinedGroup, Section } from '../../src/types';
 import { ACTIVE_PLAYER_EVENT, ACTIVE_PLAYER_EVENT_INTERNAL } from '../../src/constants';
 import { GroupingItem } from '../../src/model/grouping-item';
 import { MediaPlayer } from '../../src/model/media-player';
@@ -242,7 +243,7 @@ describe('Utils', () => {
           entity4: {},
           entity5: { platform: 'bose' },
         },
-      } as unknown as HomeAssistantWithEntities;
+      } as unknown as HomeAssistant;
     }
     let hassWithEntities = createEntities();
 
