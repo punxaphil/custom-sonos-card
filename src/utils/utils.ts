@@ -1,5 +1,6 @@
+import { HomeAssistant } from 'custom-card-helpers';
 import { HassEntity } from 'home-assistant-js-websocket';
-import { CardConfig, HomeAssistantWithEntities, PredefinedGroup, Section } from '../types';
+import { CardConfig, PredefinedGroup, Section } from '../types';
 import { MediaPlayerEntityFeature } from '../upstream/data/media-player';
 import { ACTIVE_PLAYER_EVENT, ACTIVE_PLAYER_EVENT_INTERNAL } from '../constants';
 import { MediaPlayer } from '../model/media-player';
@@ -88,7 +89,7 @@ export function getGroupingChanges(groupingItems: GroupingItem[], joinedPlayers:
   return { unJoin, join, newMainPlayer };
 }
 
-export function entityMatchSonos(config: CardConfig, entity: HassEntity, hassWithEntities: HomeAssistantWithEntities) {
+export function entityMatchSonos(config: CardConfig, entity: HassEntity, hassWithEntities: HomeAssistant) {
   const entityId = entity.entity_id;
   const configEntities = [...new Set(config.entities)];
   let includeEntity = true;
@@ -104,7 +105,7 @@ export function entityMatchSonos(config: CardConfig, entity: HassEntity, hassWit
   return includeEntity && matchesPlatform;
 }
 
-export function entityMatchMxmp(config: CardConfig, entity: HassEntity, hassWithEntities: HomeAssistantWithEntities) {
+export function entityMatchMxmp(config: CardConfig, entity: HassEntity, hassWithEntities: HomeAssistant) {
   const entityId = entity.entity_id;
   const configEntities = [...new Set(config.entities)];
   let matchesPlatform = false;
