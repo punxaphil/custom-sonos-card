@@ -93,7 +93,7 @@ export async function toggleMassItemProperty(
       ? svc.removeFromFavorites(configEntryId, item.uri, item.mediaType, item.itemId, item.provider)
       : svc.removeFromLibrary(configEntryId, item.uri, item.mediaType, item.itemId, item.provider);
   }
-  return kind === 'favorite' ? svc.addToFavorites(configEntryId, item.uri) : svc.addToLibrary(configEntryId, item.uri);
+  return kind === 'favorite' ? svc.addToFavorites(configEntryId, item) : svc.addToLibrary(configEntryId, item.uri);
 }
 
 const ALL_SEARCH_TYPES: SearchMediaType[] = ['track', 'artist', 'album', 'playlist', 'radio', 'podcast'];
