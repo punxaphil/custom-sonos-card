@@ -16,7 +16,7 @@ import {
   SearchResultItem,
 } from '../sections/search/search.types';
 import { MediaPlayer } from '../model/media-player';
-import { getMusicAssistantCollectionItems } from './music-assistant-collection-service';
+import { getMusicAssistantCollectionItems, getSpotifyArtistTracks, SPOTIFY_ARTIST_TRACKS_COMMAND } from './music-assistant-collection-service';
 import { getMusicAssistantItemIdentity } from '../utils/music-assistant-uri';
 
 import { EnqueueMode, MusicAssistantFavoritesMediaType } from '../types';
@@ -395,18 +395,10 @@ export class MusicAssistantService {
    * Get collection items based on media type
    */
   async getCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): Promise<SearchResultItem[]> {
-    if (mediaType === 'artist') {
-      const identity = getMusicAssistantItemIdentity(uri, mediaType);
-      if (identity && (identity.provider === 'spotify' || identity.provider.startsWith('spotify--'))) {
-        const tracks = await this.sendMassCommand<MusicAssistantSearchResult[]>(
-          massQueueConfigEntryId,
-          'music/artists/top_tracks',
-          { provider_instance_id_or_domain: identity.provider, item_id: identity.item_id },
-          true,
-        );
-        if (!Array.isArray(tracks)) {
-          throw new Error('Invalid Spotify artist tracks response');
-        }
+    const identity = mediaType === 'artist' ? getMusicAssistantItemIdentity(uri, mediaType) : undefined;
+    if (identity && (identity.provider === 'spotify' || identity.provider.startsWith('spotify--'))) {
+      const tracks = await getSpotifyArtistTracks((data) => this.sendMassCommand(massQueueConfigEntryId, SPOTIFY_ARTIST_TRACKS_COMMAND, data, true), identity);
+      if (tracks) {
         return this.transformResults({ tracks }, 'track');
       }
     }

@@ -1,5 +1,41 @@
 import { HomeAssistant } from 'custom-card-helpers';
-import { MusicAssistantCollectionItem, MusicAssistantCollectionResponse, MusicAssistantMediaType, SearchResultItem } from '../sections/search/search.types';
+import {
+  MusicAssistantCollectionItem,
+  MusicAssistantCollectionResponse,
+  MusicAssistantMediaType,
+  MusicAssistantSearchResult,
+  SearchResultItem,
+} from '../sections/search/search.types';
+
+export const SPOTIFY_ARTIST_TRACKS_COMMAND = 'music/artists/top_tracks';
+
+type TrackMetadata = { metadata?: { images?: { path: string; remotely_accessible: boolean }[] } };
+type SpotifyArtistTrack = MusicAssistantSearchResult & TrackMetadata & { album?: TrackMetadata };
+
+export async function getSpotifyArtistTracks(
+  sendCommand: (data: { provider_instance_id_or_domain: string; item_id: string }) => Promise<SpotifyArtistTrack[] | undefined>,
+  { provider, item_id }: { provider: string; item_id: string },
+): Promise<MusicAssistantSearchResult[] | undefined> {
+  try {
+    const tracks = await sendCommand({ provider_instance_id_or_domain: provider, item_id });
+    if (!Array.isArray(tracks)) {
+      throw new Error('Invalid Spotify artist tracks response');
+    }
+    return tracks.map((track) => ({
+      ...track,
+      image: track.image ?? remoteImage(track) ?? remoteImage(track.album),
+    }));
+  } catch (error) {
+    if ((error as { message?: string })?.message?.includes(`Invalid command: ${SPOTIFY_ARTIST_TRACKS_COMMAND}`)) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+function remoteImage(item?: TrackMetadata): string | undefined {
+  return item?.metadata?.images?.find((image) => image.remotely_accessible)?.path;
+}
 
 export async function getMusicAssistantCollectionItems(
   hass: HomeAssistant,

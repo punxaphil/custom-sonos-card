@@ -71,11 +71,21 @@ describe('Music Assistant provider search actions', () => {
   it('browses Spotify artist top tracks with the originating provider instance', async () => {
     const trackUri = `${PROVIDER}://track/456`;
     callWS.mockResolvedValue({
-      response: { response: [{ name: 'Song', uri: trackUri, artists: [{ name: 'Eagles' }], album: { name: 'Album' } }] },
+      response: {
+        response: [
+          {
+            name: 'Song',
+            uri: trackUri,
+            artists: [{ name: 'Eagles' }],
+            metadata: { images: [{ path: '/local/image', remotely_accessible: false }] },
+            album: { name: 'Album', metadata: { images: [{ path: 'https://example.com/album.jpg', remotely_accessible: true }] } },
+          },
+        ],
+      },
     });
 
     expect(await service.getCollectionItems(ARTIST_URI, 'artist', QUEUE_ENTRY)).toEqual([
-      expect.objectContaining({ title: 'Eagles - Song', subtitle: '(Album)', mediaType: 'track', uri: trackUri }),
+      expect.objectContaining({ title: 'Eagles - Song', subtitle: '(Album)', mediaType: 'track', uri: trackUri, imageUrl: 'https://example.com/album.jpg' }),
     ]);
     expect(callWS).toHaveBeenCalledExactlyOnceWith({
       type: 'call_service',
@@ -87,6 +97,18 @@ describe('Music Assistant provider search actions', () => {
         command: 'music/artists/top_tracks',
         data: { provider_instance_id_or_domain: PROVIDER, item_id: '123' },
       },
+    });
+  });
+
+  it('falls back to the existing artist service when the server does not support top tracks', async () => {
+    callWS.mockRejectedValueOnce({ message: 'Invalid command: music/artists/top_tracks' }).mockResolvedValueOnce({ response: { tracks: [] } });
+    expect(await service.getCollectionItems(ARTIST_URI, 'artist', QUEUE_ENTRY)).toEqual([]);
+    expect(callWS).toHaveBeenLastCalledWith({
+      type: 'call_service',
+      domain: 'mass_queue',
+      service: 'get_artist_tracks',
+      service_data: { uri: ARTIST_URI, config_entry_id: QUEUE_ENTRY },
+      return_response: true,
     });
   });
 
