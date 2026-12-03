@@ -16,7 +16,8 @@ import {
   SearchResultItem,
 } from '../sections/search/search.types';
 import { MediaPlayer } from '../model/media-player';
-import { getMusicAssistantCollectionItems } from './music-assistant-collection-service';
+import { getMusicAssistantCollectionItems, getSpotifyArtistTracks, SPOTIFY_ARTIST_TRACKS_COMMAND } from './music-assistant-collection-service';
+import { getMusicAssistantItemIdentity } from '../utils/music-assistant-uri';
 
 import { EnqueueMode, MusicAssistantFavoritesMediaType } from '../types';
 
@@ -394,6 +395,13 @@ export class MusicAssistantService {
    * Get collection items based on media type
    */
   async getCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): Promise<SearchResultItem[]> {
+    const identity = mediaType === 'artist' ? getMusicAssistantItemIdentity(uri, mediaType) : undefined;
+    if (identity && (identity.provider === 'spotify' || identity.provider.startsWith('spotify--'))) {
+      const tracks = await getSpotifyArtistTracks((data) => this.sendMassCommand(massQueueConfigEntryId, SPOTIFY_ARTIST_TRACKS_COMMAND, data, true), identity);
+      if (tracks) {
+        return this.transformResults({ tracks }, 'track');
+      }
+    }
     return getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
   }
 
@@ -459,14 +467,11 @@ export class MusicAssistantService {
     return undefined;
   }
 
-  /**
-   * Add an item to favorites via Music Assistant API
-   * Uses music/favorites/add_item which accepts a URI and handles
-   * adding to library + setting favorite automatically
-   */
-  async addToFavorites(massQueueConfigEntryId: string, uri: string): Promise<boolean> {
+  async addToFavorites(massQueueConfigEntryId: string, item: SearchResultItem): Promise<boolean> {
+    const identity = getMusicAssistantItemIdentity(item.uri, item.mediaType);
+    const favoriteItem = identity && identity.provider !== 'library' ? { ...identity, name: item.title, media_type: item.mediaType } : item.uri;
     try {
-      await this.sendMassCommand(massQueueConfigEntryId, 'music/favorites/add_item', { item: uri });
+      await this.sendMassCommand(massQueueConfigEntryId, 'music/favorites/add_item', { item: favoriteItem });
       return true;
     } catch (e) {
       console.error('Failed to add to favorites:', e);
@@ -566,15 +571,16 @@ export class MusicAssistantService {
       return uri.split('/').pop();
     }
 
-    if (itemId && provider) {
+    const identity = itemId && provider ? { item_id: itemId, provider } : getMusicAssistantItemIdentity(uri, mediaType);
+    if (identity) {
       // Look up the library version of this provider item
       const libraryItem = await this.sendMassCommand<{ item_id: string }>(
         massQueueConfigEntryId,
         'music/get_library_item',
         {
           media_type: mediaType,
-          item_id: itemId,
-          provider_instance_id_or_domain: provider,
+          item_id: identity.item_id,
+          provider_instance_id_or_domain: identity.provider,
         },
         true,
       );
