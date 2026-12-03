@@ -2,7 +2,7 @@ import { css, html, LitElement, PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import Store from '../../model/store';
-import { listStyle, MEDIA_ITEM_SELECTED } from '../../constants';
+import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent } from '../../utils/utils';
 import { toMediaPlayerItem, getMediaTypeIcon } from './search-utils';
 import '../../components/media-row';
@@ -73,7 +73,7 @@ export class SearchBrowseView extends LitElement {
       <div class="no-results" ?hidden=${!this.browseError}>${this.browseError}</div>
       <div class="no-results" ?hidden=${this.browseLoading || !!this.browseError || this.browseResults.length > 0}>No items found</div>
       <div class="list" ?hidden=${this.browseResults.length === 0}>
-        <mwc-list multi>
+        <ha-list-base>
           ${repeat(
             this.browseResults,
             (browseItem) => browseItem.uri,
@@ -82,7 +82,7 @@ export class SearchBrowseView extends LitElement {
               return html` <sonos-media-row @click=${() => this.onBrowseItemClick(index)} .item=${mediaPlayerItem} .store=${this.store}></sonos-media-row> `;
             },
           )}
-        </mwc-list>
+        </ha-list-base>
       </div>
     `;
   }
@@ -145,7 +145,6 @@ export class SearchBrowseView extends LitElement {
 
   static get styles() {
     return [
-      listStyle,
       css`
         :host {
           display: flex;

@@ -24,31 +24,21 @@ class Group extends LitElement {
     const currentTrack = hideCurrentTrack ? '' : this.player.getCurrentTrack();
     const speakerList = getSpeakerList(this.player, this.store.predefinedGroups);
     const icons = this.player.members.map((member) => member.attributes.icon).filter((icon) => icon);
-    const listItemStyle = styleMap({
+    const buttonStyle = styleMap({
       ...(itemMargin ? { margin: itemMargin } : {}),
       ...(backgroundColor ? { background: backgroundColor } : {}),
     });
     const speakersStyle = styleMap(speakersFontSize ? { fontSize: `${speakersFontSize}rem` } : {});
     const titleStyle = styleMap(titleFontSize ? { fontSize: `${titleFontSize}rem` } : {});
+    const isPlaying = this.player.isPlaying();
+    const classes = compact ? 'compact' : '';
     return html`
-      <mwc-list-item
-        hasMeta
-        class=${compact ? 'compact' : ''}
-        ?selected=${this.selected}
-        ?activated=${this.selected}
-        @click=${() => this.handleGroupClicked()}
-        style=${listItemStyle}
-      >
-        <div class="row">
-          <sonos-group-icons .icons=${icons}></sonos-group-icons>
-          <div class="text">
-            <span class="speakers" style=${speakersStyle}>${speakerList}</span>
-            <span class="song-title" style=${titleStyle}>${currentTrack}</span>
-          </div>
-        </div>
-
-        <sonos-playing-bars slot="meta" .show=${this.player.isPlaying()}></sonos-playing-bars>
-      </mwc-list-item>
+      <ha-list-item-button class=${classes} aria-current=${this.selected} @click=${this.handleGroupClicked} style=${buttonStyle}>
+        <sonos-group-icons slot="start" .icons=${icons}></sonos-group-icons>
+        <span slot="headline" class="speakers" style=${speakersStyle}>${speakerList}</span>
+        <span slot="supporting-text" class="song-title" style=${titleStyle} ?hidden=${!currentTrack}>${currentTrack}</span>
+        <sonos-playing-bars slot="end" .show=${isPlaying} ?hidden=${!isPlaying}></sonos-playing-bars>
+      </ha-list-item-button>
     `;
   }
 
@@ -74,56 +64,53 @@ class Group extends LitElement {
 
   static get styles() {
     return css`
-      mwc-list-item {
-        --group-color: var(--primary-color);
-        --mdc-theme-primary: var(--group-color);
-        height: fit-content;
-        margin: 1rem;
-        border-radius: 1rem;
-        color: var(--secondary-text-color);
-        background: color-mix(in srgb, var(--group-color) 12%, var(--secondary-background-color));
-        padding-left: 0;
+      :host {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
       }
 
-      mwc-list-item[selected] {
+      ha-list-item-button {
+        --group-color: var(--primary-color);
+        --ha-row-item-padding-inline: 0 16px;
+        --ha-row-item-padding-block: 1em;
+        --ha-row-item-gap: 0;
+        --ha-list-item-focus-radius: 1rem;
+        margin: 0.5rem 1rem;
+        border-radius: 1rem;
+        font: inherit;
+        text-align: start;
+        color: var(--secondary-text-color);
+        background: var(--secondary-background-color);
+        background: color-mix(in srgb, var(--group-color) 12%, var(--secondary-background-color));
+      }
+
+      [aria-current='true'] {
         --group-color: var(--accent-color);
       }
 
-      mwc-list-item.compact {
-        margin: 0.3rem;
-      }
-
-      .row {
-        color: var(--secondary-text-color);
-        display: flex;
-        margin: 1em 0;
-        align-items: center;
-      }
-
-      .text {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
+      .compact {
+        --ha-row-item-padding-block: 0.1em;
+        margin: 0.15rem 0.3rem;
       }
 
       .speakers {
+        color: var(--secondary-text-color);
         white-space: initial;
         font-size: calc(var(--sonos-font-size, 1rem) * 1.1);
         font-weight: bold;
       }
 
       .song-title {
+        color: var(--secondary-text-color);
         font-size: calc(var(--sonos-font-size, 1rem) * 0.9);
       }
 
-      .compact ha-icon {
-        --mdc-icon-size: 2em;
-      }
-      .compact div {
-        margin: 0.1em;
-      }
       sonos-playing-bars {
         margin-left: 0.5rem;
+      }
+
+      [hidden] {
+        display: none;
       }
     `;
   }

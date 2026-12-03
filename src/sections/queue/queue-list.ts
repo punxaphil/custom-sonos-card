@@ -26,7 +26,7 @@ export class QueueList extends LitElement {
     return html`
       <div class="list ${this.searchExpanded ? 'search-active' : ''}">
         <div class="loading" ?hidden=${!this.loading}><ha-spinner></ha-spinner></div>
-        <mwc-list multi ?hidden=${this.loading}>
+        <ha-list-base ?hidden=${this.loading}>
           ${this.displayItems.map((item, index) => {
             const realIndex = this.shownIndices.length > 0 ? this.shownIndices[index] : index;
             const isSelected = this.selectedIndex >= 0 && realIndex === this.selectedIndex;
@@ -52,7 +52,7 @@ export class QueueList extends LitElement {
               ></sonos-media-row>
             `;
           })}
-        </mwc-list>
+        </ha-list-base>
       </div>
     `;
   }

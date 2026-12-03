@@ -47,6 +47,8 @@ Do you like the Sonos Card? Support the project with a coffee ☕️
 
 # Installation
 
+Requires Home Assistant 2026.10 or later.
+
 ## With HACS (recommended)
 
 Recommended way of installing this card is with HACS [Home Assistant Community Store](https://hacs.xyz/).
@@ -531,7 +533,7 @@ The following variables are being used and can be set in your theme to change th
 
 The card uses `--primary-color` for play/pause, progress indicators, and general highlights. Other player controls and the player name use `--secondary-text-color`.
 
-In Groups, icons, text, and playing indicators use `--secondary-text-color`. The selected group uses an accent-tinted background; other groups use primary-tinted backgrounds. `groups.backgroundColor` overrides the tinted backgrounds.
+In Groups, icons, text, and playing indicators use `--secondary-text-color`. The selected group tints `--secondary-background-color` with `--accent-color`; other groups tint it with `--primary-color`. `groups.backgroundColor` overrides the tinted backgrounds.
 
 In Grouping, checked icons and slider fills use accent; unchecked slider fills use primary. Player names, volume icons, and percentages retain their normal text colors. Select all uses primary, select none uses error, and predefined group buttons use accent. Disabled controls retain their disabled styling.
 

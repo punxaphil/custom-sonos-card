@@ -1,11 +1,12 @@
 import { css, html, LitElement, nothing, PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { styleMap } from 'lit/directives/style-map.js';
 import { mdiBookshelf, mdiHeart, mdiHeartOutline, mdiSkipNext } from '@mdi/js';
 import Store from '../model/store';
 import { MediaPlayerItem } from '../types';
 import { mediaItemTitleStyle } from '../constants';
-import { renderFavoritesItem } from '../utils/media-browse-utils';
+import { renderFavoritesItem, stopListActivation } from '../utils/media-browse-utils';
 import './playing-bars';
 import './icon-button';
 import { customEvent } from '../utils/utils';
@@ -32,67 +33,81 @@ class MediaRow extends LitElement {
     const bgColor = this.selected ? selectedItemBackgroundColor : itemBackgroundColor;
     const textColor = this.selected ? selectedItemTextColor : itemTextColor;
     const listItemHeight = this.store.config.listItemHeight;
-    const cssVars =
-      (bgColor ? `--secondary-background-color: ${bgColor};` : '') +
-      (textColor ? `--secondary-text-color: ${textColor};` : '') +
-      (listItemHeight ? `height: ${listItemHeight}rem;` : '');
+    const rowStyle = styleMap({
+      background: bgColor,
+      '--secondary-text-color': textColor,
+      '--row-height': listItemHeight ? `${listItemHeight}rem` : undefined,
+    });
     const hasBadges = this.showFavoriteBadge || this.showLibraryBadge || this.isFavorite !== null || this.isInLibrary !== null;
     const showClickableHeart = this.isFavorite !== null;
     const showClickableLibrary = this.isInLibrary !== null;
     return html`
-      <mwc-list-item
-        ?hasMeta=${this.playing || hasBadges}
-        ?selected=${this.selected}
-        ?activated=${this.selected}
-        class="button ${this.searchHighlight ? 'search-highlight' : ''}"
-        style="${cssVars}"
-      >
-        <div class="row">
-          ${
-            this.showCheckbox
-              ? html`<div class="icon-slot">
-                  <ha-checkbox .checked=${this.checked} @change=${this.onCheckboxChange} @click=${(e: Event) => e.stopPropagation()}></ha-checkbox>
-                </div>`
-              : this.showQueueButton
-                ? html`<div class="icon-slot">
-                    <sonos-icon-button
-                      class=${classMap({ 'queue-btn': true, disabled: this.queueButtonDisabled })}
-                      .path=${mdiSkipNext}
-                      ?disabled=${this.queueButtonDisabled}
-                      @click=${this.onQueueClick}
-                    ></sonos-icon-button>
-                  </div>`
-                : nothing
-          }
-          ${renderFavoritesItem(this.item)}
-        </div>
-        <div class="meta-content" slot="meta">
-          <sonos-playing-bars .show=${this.playing}></sonos-playing-bars>
+      <div class=${classMap({ 'row-frame': true, current: this.selected, 'search-highlight': this.searchHighlight })} style=${rowStyle}>
+        ${
+          this.showCheckbox
+            ? html`<ha-checkbox
+                class="icon-slot"
+                aria-label=${`Select ${this.item.title}`}
+                .checked=${this.checked}
+                @change=${this.onCheckboxChange}
+                @click=${(e: Event) => e.stopPropagation()}
+                @keydown=${stopListActivation}
+              ></ha-checkbox>`
+            : this.showQueueButton
+              ? html`<sonos-icon-button
+                  class="icon-slot queue-btn"
+                  title="Play next"
+                  .path=${mdiSkipNext}
+                  ?disabled=${this.queueButtonDisabled}
+                  @click=${this.onQueueClick}
+                  @keydown=${stopListActivation}
+                ></sonos-icon-button>`
+              : nothing
+        }
+        <ha-list-item-button aria-current=${this.selected}>
+          <div class="row" slot="headline">${renderFavoritesItem(this.item)}</div>
+        </ha-list-item-button>
+        <div class="meta-content" ?hidden=${!this.playing && !hasBadges}>
+          <sonos-playing-bars .show=${this.playing} ?hidden=${!this.playing}></sonos-playing-bars>
           ${
             hasBadges
-              ? html`<div class="badges">
+              ? html`<div class="badges" @keydown=${stopListActivation}>
                   ${
                     showClickableHeart
-                      ? html`<div class="badge-toggle ${this.favoriteLoading ? 'loading' : ''}" @click=${this.onFavoriteClick}>
+                      ? html`<button
+                          type="button"
+                          class="badge-toggle"
+                          aria-label="Favorite"
+                          aria-pressed=${this.isFavorite}
+                          ?disabled=${this.favoriteLoading}
+                          @click=${this.onFavoriteClick}
+                        >
                           ${
                             this.favoriteLoading
                               ? html`<ha-circular-progress indeterminate size="tiny"></ha-circular-progress>`
                               : html`<ha-svg-icon class=${this.isFavorite ? 'accent' : ''} .path=${this.isFavorite ? mdiHeart : mdiHeartOutline}></ha-svg-icon>`
                           }
-                        </div>`
+                        </button>`
                       : this.showFavoriteBadge
                         ? html`<ha-svg-icon class="accent" .path=${mdiHeart}></ha-svg-icon>`
                         : nothing
                   }
                   ${
                     showClickableLibrary
-                      ? html`<div class="badge-toggle ${this.libraryLoading ? 'loading' : ''}" @click=${this.onLibraryClick}>
+                      ? html`<button
+                          type="button"
+                          class="badge-toggle"
+                          aria-label="In library"
+                          aria-pressed=${this.isInLibrary}
+                          ?disabled=${this.libraryLoading}
+                          @click=${this.onLibraryClick}
+                        >
                           ${
                             this.libraryLoading
                               ? html`<ha-circular-progress indeterminate size="tiny"></ha-circular-progress>`
                               : html`<ha-svg-icon class=${this.isInLibrary ? 'accent' : ''} .path=${mdiBookshelf}></ha-svg-icon>`
                           }
-                        </div>`
+                        </button>`
                       : this.showLibraryBadge
                         ? html`<ha-svg-icon class="accent" .path=${mdiBookshelf}></ha-svg-icon>`
                         : nothing
@@ -100,9 +115,8 @@ class MediaRow extends LitElement {
                 </div>`
               : nothing
           }
-          <slot></slot>
         </div>
-      </mwc-list-item>
+      </div>
     `;
   }
 
@@ -155,18 +169,37 @@ class MediaRow extends LitElement {
         :host {
           display: block;
           min-width: 0;
+          padding-block: 0.15rem;
         }
-        .mdc-deprecated-list-item__text {
-          width: 100%;
-        }
-        .button {
-          margin: 0.3rem;
-          border-radius: 0.3rem;
-          height: 1.8rem;
+        .row-frame {
+          display: flex;
+          align-items: center;
+          margin-inline: 0.3rem;
           padding-inline: 0.1rem;
+          border-radius: 0.3rem;
+          color: var(--secondary-text-color);
+          --ha-row-item-min-height: var(--row-height, 1.8rem);
         }
 
-        .button.search-highlight {
+        ha-list-item-button {
+          flex: 1;
+          min-width: 0;
+          --ha-row-item-padding-inline: 0;
+          --ha-row-item-padding-block: 0;
+          --ha-row-item-gap: 0;
+          --ha-list-item-focus-radius: 0.3rem;
+          color: inherit;
+        }
+
+        ha-list-item-button::part(base) {
+          height: var(--ha-row-item-min-height);
+        }
+
+        .current {
+          background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+        }
+
+        .search-highlight {
           outline: 2px solid var(--primary-color, #03a9f4);
           outline-offset: -2px;
         }
@@ -187,19 +220,13 @@ class MediaRow extends LitElement {
         }
 
         ha-checkbox {
-          --mdc-checkbox-unchecked-color: var(--secondary-text-color);
-          flex-shrink: 0;
+          --ha-checkbox-unchecked-color: var(--secondary-text-color);
         }
 
         .queue-btn {
           flex-shrink: 0;
-          --mdc-icon-button-size: 36px;
-          --mdc-icon-size: 20px;
-        }
-
-        .queue-btn.disabled {
-          color: var(--disabled-text-color);
-          cursor: default;
+          --icon-button-size: min(36px, var(--row-height, 1.8rem));
+          --icon-size: 20px;
         }
 
         .thumbnail {
@@ -223,14 +250,17 @@ class MediaRow extends LitElement {
           padding-inline: 4px;
         }
 
+        [hidden] {
+          display: none;
+        }
+
         .badges {
           display: flex;
           align-items: center;
           gap: 2px;
         }
 
-        .badges > *:not(.badge-toggle) {
-          --mdc-icon-size: 16px;
+        .badges ha-svg-icon {
           width: 16px;
           height: 16px;
           opacity: 0.7;
@@ -242,6 +272,10 @@ class MediaRow extends LitElement {
         }
 
         .badge-toggle {
+          border: 0;
+          padding: 0;
+          background: transparent;
+          color: inherit;
           cursor: pointer;
           display: flex;
           align-items: center;
@@ -250,32 +284,16 @@ class MediaRow extends LitElement {
           height: 20px;
         }
 
-        .badge-toggle ha-svg-icon {
-          --mdc-icon-size: 16px;
-          width: 16px;
-          height: 16px;
-          opacity: 0.7;
-        }
-
         .badge-toggle:hover ha-svg-icon {
           opacity: 1;
         }
 
-        .badge-toggle.loading {
-          pointer-events: none;
+        .badge-toggle:disabled {
+          cursor: default;
         }
 
         .badge-toggle ha-circular-progress {
           --md-circular-progress-size: 14px;
-        }
-
-        mwc-list-item {
-          --mdc-list-item-meta-size: auto;
-          overflow: visible;
-        }
-
-        .mdc-deprecated-list-item__meta {
-          margin-right: 4px;
         }
       `,
       mediaItemTitleStyle,

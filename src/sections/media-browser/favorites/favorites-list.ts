@@ -13,7 +13,7 @@ export class FavoritesList extends LitElement {
   render() {
     const items = getFavoriteItems(this.items, this.store.config);
     return html`
-      <mwc-list multi class="list">
+      <ha-list-base class="list">
         ${items.map((item, index) => {
           return html`
             <sonos-favorite-type-header
@@ -24,7 +24,7 @@ export class FavoritesList extends LitElement {
             <sonos-media-row @click=${() => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item))} .item=${item} .store=${this.store}></sonos-media-row>
           `;
         })}
-      </mwc-list>
+      </ha-list-base>
     `;
   }
 

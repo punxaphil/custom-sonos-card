@@ -121,6 +121,12 @@ export function itemsWithFallbacks(mediaPlayerItems: MediaPlayerItem[], config: 
   });
 }
 
+export function stopListActivation(event: KeyboardEvent) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.stopPropagation();
+  }
+}
+
 export function renderFavoritesItem(item: MediaPlayerItem, showTitle = true, titleColor?: string, titleBgColor?: string) {
   const titleStyle = styleMap({
     color: titleColor ?? '',

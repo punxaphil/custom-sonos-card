@@ -11,14 +11,13 @@ export class Groups extends LitElement {
   render() {
     const { buttonWidth } = this.store.config.groups ?? {};
     const listStyleMap = buttonWidth ? styleMap({ width: `${buttonWidth}rem` }) : '';
-
     return html`
-      <mwc-list activatable class="list" style=${listStyleMap}>
+      <ha-list-base class="list" style=${listStyleMap}>
         ${this.store.allGroups.map((group) => {
           const selected = this.store.activePlayer.id === group.id;
-          return html` <sonos-group .store=${this.store} .player=${group} .selected=${selected}></sonos-group> `;
+          return html`<sonos-group .store=${this.store} .player=${group} .selected=${selected}></sonos-group>`;
         })}
-      </mwc-list>
+      </ha-list-base>
     `;
   }
   static get styles() {

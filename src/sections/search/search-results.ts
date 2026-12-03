@@ -73,7 +73,7 @@ export class SearchResults extends LitElement {
   private renderList(hasContent: boolean) {
     return html`
       <div class="list" ?hidden=${!hasContent}>
-        <mwc-list multi>
+        <ha-list-base>
           ${repeat(
             this.results,
             (item) => item.uri,
@@ -97,7 +97,7 @@ export class SearchResults extends LitElement {
               `;
             },
           )}
-        </mwc-list>
+        </ha-list-base>
       </div>
     `;
   }

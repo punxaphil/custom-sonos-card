@@ -4,4 +4,5 @@ Changes applied:
 - brands-url.ts: Removed useFallback option, URL now always uses fallback path (_/)
 - data/media-player.ts: formatMediaTime rewritten to use plain math instead of Date.toISOString()
 - ha-media-player-browse.ts: Removed useFallback property from brandsUrl call (matching upstream removal)
+- ha-media-player-browse.ts: Migrated list layout to Home Assistant's ha-list-base and ha-list-item-button for 2026.10 and later
 - No changes in: slugify.ts, media_source.ts, virtualizer.ts

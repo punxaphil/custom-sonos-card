@@ -1,10 +1,13 @@
 import { HomeAssistant } from 'custom-card-helpers';
+import { LitElement } from 'lit';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Card } from '../src/card';
 import { SESSION_STORAGE_PLAYER_ID } from '../src/constants';
-import { CardConfig } from '../src/types';
+import { Groups } from '../src/sections/groups/groups-section';
+import { CardConfig, Section } from '../src/types';
 
 customElements.define('test-sonos-card', Card);
+customElements.define('sonos-groups', Groups);
 
 const FIRST_PLAYER = 'media_player.first';
 const SECOND_PLAYER = 'media_player.second';
@@ -27,6 +30,7 @@ describe.each(['custom:sonos-card', 'custom:maxi-media-player'])('%s configurati
   });
 
   afterEach(() => {
+    card.remove();
     window.history.replaceState(null, '', window.location.pathname);
     window.sessionStorage.clear();
   });
@@ -45,6 +49,33 @@ describe.each(['custom:sonos-card', 'custom:maxi-media-player'])('%s configurati
   it('switches players when the configured entityId changes', () => {
     card.setConfig({ ...config, entityId: SECOND_PLAYER });
     expectSelectedPlayer(SECOND_PLAYER);
+  });
+
+  it('renders Home Assistant group rows and updates the current group after activation', async () => {
+    card.setConfig({ ...config, sections: [Section.GROUPS], doNotRememberSelectedPlayer: true, groups: { backgroundColor: 'red' } });
+    document.body.append(card);
+    await card.updateComplete;
+
+    const groups = card.shadowRoot?.querySelector<Groups>('sonos-groups');
+    await groups?.updateComplete;
+    const rows = [...(groups?.shadowRoot?.querySelectorAll<LitElement>('ha-list-base sonos-group') ?? [])];
+    expect(rows).toHaveLength(PLAYER_IDS.length);
+    const buttons = rows.map((row) => row.shadowRoot?.querySelector<HTMLElement>('ha-list-item-button'));
+    const first = buttons.find((button) => button?.textContent?.includes(FIRST_PLAYER));
+    const second = buttons.find((button) => button?.textContent?.includes(SECOND_PLAYER));
+
+    expect(first?.getAttribute('aria-current')).toBe('true');
+    expect(second?.getAttribute('aria-current')).toBe('false');
+    expect(second?.style.backgroundColor).toBe('red');
+
+    second?.click();
+    await card.updateComplete;
+    await groups?.updateComplete;
+    await Promise.all(rows.map((row) => row.updateComplete));
+
+    expect(card.activePlayerId).toBe(SECOND_PLAYER);
+    expect(first?.getAttribute('aria-current')).toBe('false');
+    expect(second?.getAttribute('aria-current')).toBe('true');
   });
 
   it('honors consecutive entityId changes before rendering', () => {

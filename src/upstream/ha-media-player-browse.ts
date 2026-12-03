@@ -22,7 +22,7 @@ import { loadVirtualizer } from './resources/virtualizer';
 import type { HomeAssistant } from 'custom-card-helpers';
 import { brandsUrl, extractDomainFromBrandUrl, isBrandUrl } from './util/brands-url';
 import { documentationUrl } from './util/documentation-url';
-import { filterOutIgnoredMediaSources, getGridItemSize } from '../utils/media-browse-utils';
+import { filterOutIgnoredMediaSources, getGridItemSize, stopListActivation } from '../utils/media-browse-utils';
 import { mediaGridCardStyles, renderMediaGridCard } from '../sections/media-browser/utils';
 // HA components are available at runtime - no need to import
 import type { ManualMediaPickedEvent } from './ha-browse-media-manual';
@@ -458,7 +458,7 @@ export class HaMediaPlayerBrowse extends LitElement {
                         `
                       : this.preferredLayout === 'list'
                         ? html`
-                            <ha-list>
+                            <ha-list-base>
                               <sonos-lit-virtualizer
                                 scroller
                                 .items=${children}
@@ -469,16 +469,16 @@ export class HaMediaPlayerBrowse extends LitElement {
                               ></sonos-lit-virtualizer>
                               ${currentItem.not_shown
                                 ? html`
-                                    <ha-list-item noninteractive class="not-shown" .graphic=${mediaClass.show_list_images ? 'medium' : 'avatar'}>
-                                      <span class="title">
+                                    <ha-list-item-base class="not-shown">
+                                      <span slot="headline" class="title">
                                         ${this.hass.localize('ui.components.media-browser.not_shown', {
                                           count: currentItem.not_shown,
                                         })}
                                       </span>
-                                    </ha-list-item>
+                                    </ha-list-item-base>
                                   `
                                 : ''}
-                            </ha-list>
+                            </ha-list-base>
                           `
                         : this.itemsPerRow // Use fixed grid when itemsPerRow is specified
                           ? html`
@@ -528,7 +528,7 @@ export class HaMediaPlayerBrowse extends LitElement {
                                   : ''}
                               `
                             : html`
-                                <ha-list>
+                                <ha-list-base>
                                   <sonos-lit-virtualizer
                                     scroller
                                     .items=${children}
@@ -539,16 +539,16 @@ export class HaMediaPlayerBrowse extends LitElement {
                                   ></sonos-lit-virtualizer>
                                   ${currentItem.not_shown
                                     ? html`
-                                        <ha-list-item noninteractive class="not-shown" .graphic=${mediaClass.show_list_images ? 'medium' : 'avatar'}>
-                                          <span class="title">
+                                        <ha-list-item-base class="not-shown">
+                                          <span slot="headline" class="title">
                                             ${this.hass.localize('ui.components.media-browser.not_shown', {
                                               count: currentItem.not_shown,
                                             })}
                                           </span>
-                                        </ha-list-item>
+                                        </ha-list-item-base>
                                       `
                                     : ''}
-                                </ha-list>
+                                </ha-list-base>
                               `
             }
           </div>
@@ -608,34 +608,28 @@ export class HaMediaPlayerBrowse extends LitElement {
       mediaClass.show_list_images && child.thumbnail ? this._getThumbnailURLorBase64(child.thumbnail).then((value) => `url(${value})`) : 'none';
 
     return html`
-      <ha-list-item @click=${this._childClicked} .item=${child} .graphic=${mediaClass.show_list_images ? 'medium' : 'avatar'}>
-        ${backgroundImage === 'none' && !child.can_play
-          ? html`<ha-svg-icon
-              .path=${MediaClassBrowserSettings[child.media_class === 'directory' ? child.children_media_class || child.media_class : child.media_class].icon}
-              slot="graphic"
-            ></ha-svg-icon>`
-          : html`<div
-              class=${classMap({
-                graphic: true,
-                thumbnail: mediaClass.show_list_images === true,
-              })}
-              style="background-image: ${until(backgroundImage, '')}"
-              slot="graphic"
-            >
-              ${child.can_play
-                ? html`<ha-icon-button
-                    class="play ${classMap({
-                      show: !mediaClass.show_list_images || !child.thumbnail,
-                    })}"
-                    .item=${child}
-                    .label=${this.hass.localize(`ui.components.media-browser.${this.action}-media`)}
-                    .path=${this.action === 'play' ? mdiPlay : mdiPlus}
-                    @click=${this._actionClicked}
-                  ></ha-icon-button>`
-                : nothing}
-            </div>`}
-        <span class="title">${child.title}</span>
-      </ha-list-item>
+      <div class="browse-list-row ${classMap({ 'list-thumbnail': mediaClass.show_list_images === true })}">
+        <ha-list-item-button @click=${this._childClicked} .item=${child}>
+          <div class="graphic" slot="start" style="background-image: ${until(backgroundImage, '')}">
+            ${backgroundImage === 'none' && !child.can_play
+              ? html`<ha-svg-icon
+                  .path=${MediaClassBrowserSettings[child.media_class === 'directory' ? child.children_media_class || child.media_class : child.media_class].icon}
+                ></ha-svg-icon>`
+              : nothing}
+          </div>
+          <span slot="headline" class="title">${child.title}</span>
+        </ha-list-item-button>
+        ${child.can_play
+          ? html`<ha-icon-button
+              class="play ${classMap({ show: !mediaClass.show_list_images || !child.thumbnail })}"
+              .item=${child}
+              .label=${this.hass.localize(`ui.components.media-browser.${this.action}-media`)}
+              .path=${this.action === 'play' ? mdiPlay : mdiPlus}
+              @click=${this._actionClicked}
+              @keydown=${stopListActivation}
+            ></ha-icon-button>`
+          : nothing}
+      </div>
     `;
   };
 
@@ -978,23 +972,14 @@ export class HaMediaPlayerBrowse extends LitElement {
 
         /* ============= CHILDREN ============= */
 
-        ha-list {
-          --mdc-list-vertical-padding: 0;
-          --mdc-list-item-graphic-margin: 0;
-          --mdc-theme-text-icon-on-background: var(--secondary-text-color);
+        ha-list-base {
           margin-top: 10px;
         }
 
-        ha-list li:last-child {
-          display: none;
-        }
-
-        ha-list li[divider] {
-          border-bottom-color: var(--divider-color);
-        }
-
-        ha-list-item {
-          width: 100%;
+        ha-list-item-button {
+          --ha-row-item-padding-block: 4px;
+          --ha-row-item-gap: 12px;
+          color: var(--secondary-text-color);
         }
 
         div.children {
@@ -1124,7 +1109,16 @@ export class HaMediaPlayerBrowse extends LitElement {
             opacity 0.1s ease-out;
         }
 
-        ha-list-item .graphic {
+        .browse-list-row {
+          position: relative;
+          --list-graphic-size: 40px;
+        }
+
+        .browse-list-row.list-thumbnail {
+          --list-graphic-size: 56px;
+        }
+
+        .browse-list-row .graphic {
           background-size: contain;
           background-repeat: no-repeat;
           background-position: center;
@@ -1132,31 +1126,42 @@ export class HaMediaPlayerBrowse extends LitElement {
           display: flex;
           align-content: center;
           align-items: center;
+          justify-content: center;
           line-height: initial;
+          width: var(--list-graphic-size);
+          height: var(--list-graphic-size);
         }
 
-        ha-list-item .graphic .play {
+        .browse-list-row .play {
+          position: absolute;
+          top: 50%;
+          inset-inline-start: calc(var(--ha-space-4, 16px) + (var(--list-graphic-size) - 40px) / 2);
+          translate: 0 -50%;
           opacity: 0;
+          pointer-events: none;
           transition: all 0.5s;
           background-color: rgba(var(--rgb-card-background-color), 0.5);
           border-radius: var(--ha-border-radius-circle);
-          --mdc-icon-button-size: 40px;
+          --ha-icon-button-size: 40px;
         }
 
-        ha-list-item:hover .graphic .play {
+        .browse-list-row:is(:hover, :focus-within) .play,
+        .browse-list-row .play.show {
           opacity: 1;
+          pointer-events: auto;
           color: var(--primary-text-color);
         }
 
-        ha-list-item .graphic .play.show {
-          opacity: 1;
+        .browse-list-row .play.show {
           background-color: transparent;
         }
 
-        ha-list-item .title {
-          margin-left: 16px;
-          margin-inline-start: 16px;
-          margin-inline-end: initial;
+        @media (hover: none) {
+          .browse-list-row .play {
+            opacity: 1;
+            pointer-events: auto;
+            color: var(--primary-text-color);
+          }
         }
 
         /* ============= Narrow ============= */
