@@ -51,8 +51,14 @@ describe.each(['custom:sonos-card', 'custom:maxi-media-player'])('%s configurati
     expectSelectedPlayer(SECOND_PLAYER);
   });
 
-  it('renders Home Assistant group rows and updates the current group after activation', async () => {
-    card.setConfig({ ...config, sections: [Section.GROUPS], doNotRememberSelectedPlayer: true, groups: { backgroundColor: 'red' } });
+  it.each([
+    { colors: {}, selectedColor: '', unselectedColor: '' },
+    { colors: { backgroundColor: 'red' }, selectedColor: 'red', unselectedColor: 'red' },
+    { colors: { selectedBackgroundColor: 'green' }, selectedColor: 'green', unselectedColor: '' },
+    { colors: { backgroundColor: 'red', selectedBackgroundColor: 'green' }, selectedColor: 'green', unselectedColor: 'red' },
+    { colors: { backgroundColor: 'red', selectedBackgroundColor: '   ' }, selectedColor: 'red', unselectedColor: 'red' },
+  ])('updates group selection and applies the configured colors: $colors', async ({ colors, selectedColor, unselectedColor }) => {
+    card.setConfig({ ...config, sections: [Section.GROUPS], doNotRememberSelectedPlayer: true, groups: colors });
     document.body.append(card);
     await card.updateComplete;
 
@@ -60,13 +66,15 @@ describe.each(['custom:sonos-card', 'custom:maxi-media-player'])('%s configurati
     await groups?.updateComplete;
     const rows = [...(groups?.shadowRoot?.querySelectorAll<LitElement>('ha-list-base sonos-group') ?? [])];
     expect(rows).toHaveLength(PLAYER_IDS.length);
+    await Promise.all(rows.map((row) => row.updateComplete));
     const buttons = rows.map((row) => row.shadowRoot?.querySelector<HTMLElement>('ha-list-item-button'));
     const first = buttons.find((button) => button?.textContent?.includes(FIRST_PLAYER));
     const second = buttons.find((button) => button?.textContent?.includes(SECOND_PLAYER));
 
     expect(first?.getAttribute('aria-current')).toBe('true');
     expect(second?.getAttribute('aria-current')).toBe('false');
-    expect(second?.style.backgroundColor).toBe('red');
+    expect(first?.style.backgroundColor).toBe(selectedColor);
+    expect(second?.style.backgroundColor).toBe(unselectedColor);
 
     second?.click();
     await card.updateComplete;
@@ -76,6 +84,8 @@ describe.each(['custom:sonos-card', 'custom:maxi-media-player'])('%s configurati
     expect(card.activePlayerId).toBe(SECOND_PLAYER);
     expect(first?.getAttribute('aria-current')).toBe('false');
     expect(second?.getAttribute('aria-current')).toBe('true');
+    expect(first?.style.backgroundColor).toBe(unselectedColor);
+    expect(second?.style.backgroundColor).toBe(selectedColor);
   });
 
   it('honors consecutive entityId changes before rendering', () => {

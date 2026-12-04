@@ -6,7 +6,7 @@ export const GROUPS_SCHEMA = [
   {
     name: 'backgroundColor',
     type: 'string',
-    help: 'Background color for group buttons',
+    help: 'Default background color for group buttons',
   },
   {
     name: 'buttonWidth',
@@ -26,6 +26,11 @@ export const GROUPS_SCHEMA = [
     name: 'itemMargin',
     type: 'string',
     help: 'Margin around groups list items (e.g., 5px, 0.5rem)',
+  },
+  {
+    name: 'selectedBackgroundColor',
+    type: 'string',
+    help: 'Background color for the selected group',
   },
   {
     name: 'speakersFontSize',

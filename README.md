@@ -415,11 +415,12 @@ mediaBrowser:
 ```yaml
 groups:
   title: ''
-  backgroundColor: '#2a2a2a' # Use this to change the background color of group buttons.
+  backgroundColor: '#2a2a2a' # Default background color for all group buttons.
   buttonWidth: 10 # default is full width. Unit is 'rem'. Use this to change the width of the groups list.
   compact: true # default is false. Makes the groups section more compact.
   hideCurrentTrack: true # default is false, which means song/track info for groups will be shown
   itemMargin: '5px' # default is '1rem'. Use this to change the margin around groups list items.
+  selectedBackgroundColor: '#594127' # Overrides backgroundColor for the selected group.
   speakersFontSize: 1.2 # default is 1.1. Unit is 'em'. Use this to change the font size of the speakers name.
   titleFontSize: 1 # default is 0.9. Unit is 'em'. Use this to change the font size of the track title.
 ```
@@ -533,7 +534,7 @@ The following variables are being used and can be set in your theme to change th
 
 The card uses `--primary-color` for play/pause, progress indicators, and general highlights. Other player controls and the player name use `--secondary-text-color`.
 
-In Groups, icons, text, and playing indicators use `--secondary-text-color`. The selected group tints `--secondary-background-color` with `--accent-color`; other groups tint it with `--primary-color`. `groups.backgroundColor` overrides the tinted backgrounds.
+In Groups, icons, text, and playing indicators use `--secondary-text-color`. `groups.backgroundColor` sets the default for all rows, and a non-blank `groups.selectedBackgroundColor` overrides it for the selected row. A row with no configured background tints `--secondary-background-color` with `--accent-color` when selected and `--primary-color` otherwise.
 
 In Grouping, checked icons and slider fills use accent; unchecked slider fills use primary. Player names, volume icons, and percentages retain their normal text colors. Select all uses primary, select none uses error, and predefined group buttons use accent. Disabled controls retain their disabled styling.
 

@@ -20,13 +20,14 @@ class Group extends LitElement {
   };
 
   render() {
-    const { hideCurrentTrack, itemMargin, backgroundColor, speakersFontSize, titleFontSize, compact } = this.store.config.groups ?? {};
+    const { hideCurrentTrack, itemMargin, backgroundColor, selectedBackgroundColor, speakersFontSize, titleFontSize, compact } = this.store.config.groups ?? {};
+    const groupBackground = (this.selected && typeof selectedBackgroundColor === 'string' && selectedBackgroundColor.trim()) || backgroundColor;
     const currentTrack = hideCurrentTrack ? '' : this.player.getCurrentTrack();
     const speakerList = getSpeakerList(this.player, this.store.predefinedGroups);
     const icons = this.player.members.map((member) => member.attributes.icon).filter((icon) => icon);
     const buttonStyle = styleMap({
       ...(itemMargin ? { margin: itemMargin } : {}),
-      ...(backgroundColor ? { background: backgroundColor } : {}),
+      ...(groupBackground ? { background: groupBackground } : {}),
     });
     const speakersStyle = styleMap(speakersFontSize ? { fontSize: `${speakersFontSize}rem` } : {});
     const titleStyle = styleMap(titleFontSize ? { fontSize: `${titleFontSize}rem` } : {});

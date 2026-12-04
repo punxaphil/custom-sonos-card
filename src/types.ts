@@ -144,6 +144,7 @@ export interface GroupsConfig {
   compact?: boolean;
   hideCurrentTrack?: boolean;
   itemMargin?: string;
+  selectedBackgroundColor?: string;
   speakersFontSize?: number;
   title?: string;
   titleFontSize?: number;
