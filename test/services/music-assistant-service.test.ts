@@ -36,7 +36,7 @@ describe('Music Assistant podcasts', () => {
         media_content_type: 'podcast',
         thumbnail: '/podcast.jpg',
         can_play: true,
-        can_expand: true,
+        can_expand: false,
         favoriteType: 'Podcasts',
       },
     ]);

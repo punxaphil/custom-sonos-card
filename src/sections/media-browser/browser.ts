@@ -21,6 +21,7 @@ interface NavigateId {
 
 let currentPath: NavigateId[] | null = null;
 let currentPathTitle = '';
+let currentFromFavorites = false;
 
 const ROOT_NAV: NavigateId = { media_content_id: undefined, media_content_type: undefined };
 const START_PATH_KEY = 'sonos-card-media-browser-start';
@@ -28,6 +29,7 @@ const START_PATH_KEY = 'sonos-card-media-browser-start';
 export class MediaBrowserBrowser extends LitElement {
   @property({ attribute: false }) store!: Store;
   @property({ type: String }) layout = 'auto';
+  @property({ attribute: false }) initialFavorite?: MediaPlayerItem;
   @state() navigateIds: NavigateId[] = [];
   @state() currentTitle = '';
   @state() private isCurrentPathStart = false;
@@ -39,9 +41,12 @@ export class MediaBrowserBrowser extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    if (currentPath) {
+    if (this.initialFavorite) {
+      this.navigateToFavorite(this.initialFavorite);
+    } else if (currentPath) {
       this.navigateIds = currentPath;
       this.currentTitle = currentPathTitle;
+      this.fromFavorites = currentFromFavorites;
     } else {
       this.restoreFromStartPath();
     }
@@ -93,6 +98,7 @@ export class MediaBrowserBrowser extends LitElement {
   private saveCurrentState() {
     currentPath = this.navigateIds;
     currentPathTitle = this.currentTitle;
+    currentFromFavorites = this.fromFavorites;
   }
 
   private updateIsCurrentPathStart() {
@@ -117,6 +123,7 @@ export class MediaBrowserBrowser extends LitElement {
     if (this.navigateIds.length <= 1) {
       if (this.fromFavorites) {
         this.fromFavorites = false;
+        this.saveCurrentState();
         this.goToFavorites();
       }
       return;
@@ -158,6 +165,11 @@ export class MediaBrowserBrowser extends LitElement {
               ></sonos-icon-button>
               ${renderLayoutMenu(this.layout, this.handleLayoutChange)}
             </div>`
+      }
+      ${
+        config.hideHeader && this.fromFavorites
+          ? html`<div class="header"><sonos-icon-button .path=${mdiArrowLeft} @click=${this.goBack} title="Back to favorites"></sonos-icon-button></div>`
+          : nothing
       }
       ${keyed(
         this.layout,
