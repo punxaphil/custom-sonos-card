@@ -160,6 +160,7 @@ export interface GroupingConfig {
   dontSwitchPlayer?: boolean;
   hideUngroupAllButtons?: boolean;
   hideVolumes?: boolean;
+  showCustomIcons?: boolean;
   skipApplyButton?: boolean;
   title?: string;
 }

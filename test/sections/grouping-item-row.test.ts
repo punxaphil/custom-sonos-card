@@ -33,3 +33,20 @@ it('shows only the checkbox circle without a custom icon', async () => {
   const icons = [...root.querySelectorAll('.icon')] as (HTMLElement & { icon: string })[];
   expect(icons.map((icon) => icon.icon)).toEqual(['mdi:checkbox-blank-circle-outline']);
 });
+
+it('hides custom icons when grouping.showCustomIcons is false', async () => {
+  const row = document.createElement('sonos-grouping-item-row') as LitElement & { store: unknown; item: unknown };
+  row.store = { config: { grouping: { showCustomIcons: false } } };
+  row.item = {
+    name: 'Kitchen',
+    icon: 'check-circle',
+    isSelected: true,
+    isModified: false,
+    isDisabled: false,
+    player: { attributes: { icon: 'mdi:sofa' } },
+  };
+  document.body.append(row);
+  await row.updateComplete;
+  const icons = [...row.shadowRoot!.querySelectorAll('.icon')] as (HTMLElement & { icon: string })[];
+  expect(icons.map((icon) => icon.icon)).toEqual(['mdi:check-circle']);
+});
