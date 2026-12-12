@@ -192,7 +192,7 @@ export async function moveItemToPosition(ctrl: QueueController, fromIndex: numbe
   ctrl.lastQueueHash = ctrl.queueItems.map((item) => item.title).join('|');
   ctrl.optimisticSelectedIndex = currentItem ? ctrl.queueItems.indexOf(currentItem) : null;
   ctrl.queueUpdatesPaused = true;
-  ctrl.suppressRowScroll = true;
+  ctrl.beginScrollSuppression();
   ctrl.operationProgress = { current: 0, total: 1, label: 'Moving' };
   ctrl.requestUpdate();
   try {

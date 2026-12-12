@@ -80,7 +80,7 @@ describe('optimistic drag-and-drop update (Music Assistant)', () => {
     expect(titles(ctrl)).toEqual(['P2', 'C', 'P1', 'A', 'B']);
     expect(ctrl.selectedQueueIndex).toBe(1);
     expect(ctrl.optimisticSelectedIndex).toBeNull();
-    expect(ctrl.suppressRowScroll).toBe(false);
+    expect(ctrl.suppressRowScroll).toBe(true);
     expect(ctrl.queueUpdatesPaused).toBe(false);
   });
 
@@ -94,7 +94,7 @@ describe('optimistic drag-and-drop update (Music Assistant)', () => {
     expect(getQueue).toHaveBeenCalled();
     expect(titles(ctrl)).toEqual(['P1', 'P2', 'C', 'A', 'B']);
     expect(ctrl.optimisticSelectedIndex).toBeNull();
-    expect(ctrl.suppressRowScroll).toBe(false);
+    expect(ctrl.suppressRowScroll).toBe(true);
     expect(ctrl.queueUpdatesPaused).toBe(false);
   });
 

@@ -36,6 +36,7 @@ export class QueueSonos extends LitElement {
   // While set, rows do not scroll themselves into view when they become
   // the selected one, so a drag never moves the list.
   private suppressRowScroll = false;
+  private suppressScrollTimer: ReturnType<typeof setTimeout> | null = null;
   // Selected index override for the optimistic order: the current item's
   // index shifts when the moved item is reordered around it, and the
   // store position has not caught up yet.
@@ -50,7 +51,7 @@ export class QueueSonos extends LitElement {
   }
 
   private get selectedQueueIndex(): number {
-    const pos = this.store.activePlayer.attributes.queue_position;
+    const pos = this.store.activePlayer.attributes?.queue_position;
     return pos ? pos - 1 : -1;
   }
 
@@ -204,7 +205,7 @@ export class QueueSonos extends LitElement {
     // whose server order matches the pre-move order would never revert.
     this.lastQueueHash = this.queueItems.map((item) => item.title).join('|');
     this.optimisticSelectedIndex = currentItem ? this.queueItems.indexOf(currentItem) : null;
-    this.suppressRowScroll = true;
+    this.beginScrollSuppression();
     this.queueUpdatesPaused = true;
     this.operationProgress = { current: 0, total: 1, label: 'Moving' };
     try {
@@ -237,12 +238,34 @@ export class QueueSonos extends LitElement {
         await new Promise((r) => requestAnimationFrame(r));
       } finally {
         this.optimisticSelectedIndex = null;
-        this.suppressRowScroll = false;
         this.queueUpdatesPaused = false;
         this.operationProgress = null;
         this.cancelOperation = false;
+        this.suppressScrollThroughSettle();
       }
     }
+  }
+
+  private beginScrollSuppression() {
+    if (this.suppressScrollTimer !== null) {
+      clearTimeout(this.suppressScrollTimer);
+      this.suppressScrollTimer = null;
+    }
+    this.suppressRowScroll = true;
+  }
+
+  // Scroll suppression outlives the move by a grace period. The selected
+  // index can still correct itself after settling — the optimistic
+  // override goes away and a late queue_position state update lands —
+  // and that correction must not scroll the list to the playing song.
+  // The list stays exactly where the user left it after a drag.
+  private suppressScrollThroughSettle() {
+    this.beginScrollSuppression();
+    this.suppressScrollTimer = setTimeout(() => {
+      this.suppressScrollTimer = null;
+      this.suppressRowScroll = false;
+      this.requestUpdate();
+    }, 2000);
   }
 
   private async handleDeleteItem(index: number) {

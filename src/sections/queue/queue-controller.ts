@@ -63,6 +63,7 @@ export class QueueController implements ReactiveController {
   // While set, rows do not scroll themselves into view when they become
   // the selected one, so a drag never moves the list.
   suppressRowScroll = false;
+  private suppressScrollTimer: ReturnType<typeof setTimeout> | null = null;
   // Selected index override for the optimistic order: the current item's
   // index shifts when the moved item is reordered around it, and the
   // store position has not caught up yet.
@@ -121,16 +122,32 @@ export class QueueController implements ReactiveController {
     return getSelectedQueueIndex(this.activePlayer, this.currentQueueItemId, this.queueItems);
   }
 
+  beginScrollSuppression(): void {
+    if (this.suppressScrollTimer !== null) {
+      clearTimeout(this.suppressScrollTimer);
+      this.suppressScrollTimer = null;
+    }
+    this.suppressRowScroll = true;
+  }
+
   // After a drag-and-drop move, the rows have rendered the reconciled
-  // order; only then may the optimistic override and the scroll
-  // suppression go away, so the row that became selected does not scroll
-  // the list.
+  // order; only then may the optimistic override go away. Scroll
+  // suppression outlives the move by a grace period: the selected index
+  // can still correct itself after settling — the override goes away
+  // and a late state update lands — and that correction must not scroll
+  // the list to the playing song. The list stays exactly where the user
+  // left it after a drag.
   async settleOptimisticMove(): Promise<void> {
     await (this.host as ReactiveControllerHost).updateComplete;
     await new Promise((resolve) => requestAnimationFrame(resolve));
     this.optimisticSelectedIndex = null;
-    this.suppressRowScroll = false;
     this.queueUpdatesPaused = false;
+    this.beginScrollSuppression();
+    this.suppressScrollTimer = setTimeout(() => {
+      this.suppressScrollTimer = null;
+      this.suppressRowScroll = false;
+      this.requestUpdate();
+    }, 2000);
     this.requestUpdate();
   }
 

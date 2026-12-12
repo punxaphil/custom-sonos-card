@@ -466,10 +466,12 @@ it('disables the fallback Play next button while an operation is running', async
   expect(action).not.toHaveBeenCalled();
 });
 
-it('makes the drag handle draggable and keyboard reorderable within bounds', async () => {
+it('makes the drag handle keyboard reorderable within bounds', async () => {
   const ctx = await createDragList(['Played', 'Current', 'Next', 'Later', 'Last'], 1);
   const handle = (row: number) => ctx.rows[row].shadowRoot!.querySelector<HTMLElement>('.drag-handle')!;
-  expect(handle(2).draggable).toBe(true);
+  // Native HTML5 drag stays off: it never initiated from the handle
+  // inside Home Assistant, so mouse drags use the pointer path too.
+  expect(handle(2).draggable).toBe(false);
   expect(handle(2).getAttribute('tabindex')).toBe('0');
   // Next song cannot move above its position; last song cannot move down.
   handle(2).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, composed: true, cancelable: true }));
@@ -480,6 +482,38 @@ it('makes the drag handle draggable and keyboard reorderable within bounds', asy
   ctx.action.mockClear();
   handle(3).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true, cancelable: true }));
   expect(ctx.action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { type: 'move-to-position', payload: { fromIndex: 3, toIndex: 4 } } }));
+});
+
+it('moves a row with a mouse drag from the handle and suppresses the click that follows', async () => {
+  const ctx = await createDragList(['Played', 'Current', 'Next', 'Later', 'Last'], 1);
+  const mouseEvent = (type: string, clientY: number) => new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', clientY, bubbles: true, composed: true });
+  const handle = ctx.rows[2].shadowRoot!.querySelector<HTMLElement>('.drag-handle')!;
+  handle.dispatchEvent(mouseEvent('pointerdown', 150));
+  await ctx.queue.updateComplete;
+  ctx.list.dispatchEvent(mouseEvent('pointermove', 250));
+  await ctx.queue.updateComplete;
+  ctx.list.dispatchEvent(mouseEvent('pointerup', 250));
+  await ctx.queue.updateComplete;
+  // Dragged row 2 below row 3: move down one, to position 3.
+  expect(ctx.action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { type: 'move-to-position', payload: { fromIndex: 2, toIndex: 3 } } }));
+  // The click that follows the drag must not open the play menu.
+  ctx.rows[2].dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+  expect(ctx.action).toHaveBeenCalledTimes(1);
+});
+
+it('cancels a mouse drag with Escape without moving the row', async () => {
+  const ctx = await createDragList(['Played', 'Current', 'Next', 'Later', 'Last'], 1);
+  const mouseEvent = (type: string, clientY: number) => new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', clientY, bubbles: true, composed: true });
+  const handle = ctx.rows[2].shadowRoot!.querySelector<HTMLElement>('.drag-handle')!;
+  handle.dispatchEvent(mouseEvent('pointerdown', 150));
+  await ctx.queue.updateComplete;
+  ctx.list.dispatchEvent(mouseEvent('pointermove', 250));
+  await ctx.queue.updateComplete;
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await ctx.queue.updateComplete;
+  ctx.list.dispatchEvent(mouseEvent('pointerup', 250));
+  await ctx.queue.updateComplete;
+  expect(ctx.action).not.toHaveBeenCalled();
 });
 
 it('clears drag and auto-scroll state when disconnected', async () => {

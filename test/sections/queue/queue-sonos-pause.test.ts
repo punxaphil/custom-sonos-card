@@ -93,7 +93,7 @@ describe('queue updates pause during a drag-and-drop move', () => {
     await move;
     expect(titles(section)).toEqual(['P2', 'C', 'P1', 'A', 'B']);
     expect(section.optimisticSelectedIndex).toBeNull();
-    expect(section.suppressRowScroll).toBe(false);
+    expect(section.suppressRowScroll).toBe(true);
   });
 
   it('discards a fetch that started before updates were paused', async () => {

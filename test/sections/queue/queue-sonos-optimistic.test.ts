@@ -84,6 +84,10 @@ describe('optimistic drag-and-drop update', () => {
     await move;
     expect(titles(section)).toEqual(['P2', 'C', 'P1', 'A', 'B']);
     expect(section.optimisticSelectedIndex).toBeNull();
+    // Scroll suppression outlives the move by a grace period, so a late
+    // selected-index correction cannot scroll the list either.
+    expect(section.suppressRowScroll).toBe(true);
+    await new Promise((r) => setTimeout(r, 2100));
     expect(section.suppressRowScroll).toBe(false);
     expect(getQueue).toHaveBeenCalled();
   });
@@ -100,7 +104,7 @@ describe('optimistic drag-and-drop update', () => {
     await move;
     expect(titles(section)).toEqual(['P2', 'C', 'A', 'P1', 'B']);
     expect(section.optimisticSelectedIndex).toBeNull();
-    expect(section.suppressRowScroll).toBe(false);
+    expect(section.suppressRowScroll).toBe(true);
   });
 
   it('reverts to the server order when the move fails', async () => {
@@ -113,6 +117,6 @@ describe('optimistic drag-and-drop update', () => {
     await expect(section.handleMoveToPosition(0, 2)).resolves.toBeUndefined();
     expect(titles(section)).toEqual(['P1', 'P2', 'C', 'A', 'B']);
     expect(section.optimisticSelectedIndex).toBeNull();
-    expect(section.suppressRowScroll).toBe(false);
+    expect(section.suppressRowScroll).toBe(true);
   });
 });

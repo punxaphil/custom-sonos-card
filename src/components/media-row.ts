@@ -67,10 +67,6 @@ class MediaRow extends LitElement {
           'drop-after': this.dropPosition === 'after',
         })}
         style=${rowStyle}
-        @dragstart=${this.onDragStart}
-        @dragend=${this.onDragEnd}
-        @dragover=${this.onDragOver}
-        @drop=${this.onDrop}
       >
         ${
           this.showDragHandle
@@ -81,7 +77,6 @@ class MediaRow extends LitElement {
                 tabindex=${this.controlsDisabled ? -1 : 0}
                 aria-label=${`Reorder ${this.item.title}. Use the up and down arrow keys to move it.`}
                 aria-disabled=${this.controlsDisabled}
-                .draggable=${!this.controlsDisabled}
                 @pointerdown=${this.onHandlePointerDown}
                 @keydown=${this.onHandleKeyDown}
                 @click=${(e: Event) => e.stopPropagation()}
@@ -245,9 +240,11 @@ class MediaRow extends LitElement {
   }
 
   private onHandlePointerDown(e: PointerEvent) {
-    // Mouse uses native HTML5 drag and drop; touch needs a pointer-based
-    // drag because HTML5 drag and drop does not work on touch screens.
-    if (e.pointerType === 'mouse' || this.controlsDisabled) {
+    // One pointer-based drag for mouse, touch and pen alike. Native
+    // HTML5 drag and drop never initiated from the handle inside Home
+    // Assistant (no dragstart, the press just selected text), so the
+    // desktop drag uses the same path as the phone's.
+    if (this.controlsDisabled) {
       return;
     }
     e.preventDefault();
@@ -260,41 +257,6 @@ class MediaRow extends LitElement {
       }
     }
     this.dispatchEvent(customEvent('pointer-drag-start', { pointerId: e.pointerId, clientY: e.clientY }));
-  }
-
-  private onDragStart(e: DragEvent) {
-    if (this.controlsDisabled || !(e.target as HTMLElement).closest?.('.drag-handle')) {
-      e.preventDefault();
-      return;
-    }
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', '');
-    }
-    this.dispatchEvent(customEvent('drag-start'));
-  }
-
-  private onDragEnd() {
-    this.dispatchEvent(customEvent('drag-end'));
-  }
-
-  private dropPositionFromEvent(e: DragEvent): 'before' | 'after' {
-    const frame = e.currentTarget as HTMLElement;
-    const rect = frame.getBoundingClientRect();
-    return e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
-  }
-
-  private onDragOver(e: DragEvent) {
-    e.preventDefault();
-    if (e.dataTransfer) {
-      e.dataTransfer.dropEffect = 'move';
-    }
-    this.dispatchEvent(customEvent('drag-over', { position: this.dropPositionFromEvent(e) }));
-  }
-
-  private onDrop(e: DragEvent) {
-    e.preventDefault();
-    this.dispatchEvent(customEvent('drop', { position: this.dropPositionFromEvent(e) }));
   }
 
   private onDeleteClick(e: Event) {

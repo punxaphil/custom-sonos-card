@@ -37,6 +37,7 @@ export class QueueList extends LitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener('keydown', this.onDragKeyDown);
     this.pointerDragging = false;
     this.pointerOffsetY = 0;
     this.suppressNextClick = false;
@@ -55,7 +56,6 @@ export class QueueList extends LitElement {
         @pointermove=${this.onPointerMove}
         @pointerup=${this.onPointerUp}
         @pointercancel=${this.onPointerCancel}
-        @dragover=${this.onListDragOver}
       >
         <div class="loading" ?hidden=${!this.loading}><ha-spinner></ha-spinner></div>
         <ha-list-base ?hidden=${this.loading}>
@@ -104,24 +104,11 @@ export class QueueList extends LitElement {
                 @queue-item=${() => this.dispatchAction({ type: 'queue-item', payload: { realIndex } })}
                 @move-up=${() => this.onKeyboardMove(realIndex, -1)}
                 @move-down=${() => this.onKeyboardMove(realIndex, 1)}
-                @drag-start=${() => {
-                  this.draggedIndex = realIndex;
-                }}
-                @drag-end=${() => this.clearDragState()}
-                @drag-over=${(e: CustomEvent<{ position: 'before' | 'after' }>) => {
-                  if (this.draggedIndex === null) {
-                    return;
-                  }
-                  this.dropIndex = realIndex;
-                  this.dropPosition = e.detail.position;
-                }}
-                @drop=${(e: CustomEvent<{ position: 'before' | 'after' }>) => this.onDrop(realIndex, e.detail.position)}
                 @delete-item=${() => this.dispatchAction({ type: 'delete-item', payload: { realIndex } })}
                 .store=${this.store}
               ></sonos-media-row>
             `;
           })}
-          <div class="end-drop-zone" ?hidden=${this.draggedIndex === null} @dragover=${this.onEndZoneDragOver} @drop=${this.onEndZoneDrop}></div>
         </ha-list-base>
       </div>
     `;
@@ -149,7 +136,23 @@ export class QueueList extends LitElement {
     this.dragStartScrollTop = this.listElement()?.scrollTop ?? 0;
     this.dropIndex = null;
     this.dropPosition = null;
+    window.addEventListener('keydown', this.onDragKeyDown);
   }
+
+  // Escape cancels a drag in progress, like native drag and drop did.
+  private onDragKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !this.pointerDragging) {
+      return;
+    }
+    window.removeEventListener('keydown', this.onDragKeyDown);
+    this.pointerDragging = false;
+    this.pointerOffsetY = 0;
+    this.clearDragState();
+    this.suppressNextClick = true;
+    setTimeout(() => {
+      this.suppressNextClick = false;
+    }, 300);
+  };
 
   private onPointerMove(e: PointerEvent) {
     if (!this.pointerDragging || this.draggedIndex === null) {
@@ -171,13 +174,6 @@ export class QueueList extends LitElement {
       this.dropIndex = target.index;
       this.dropPosition = target.position;
     }
-  }
-
-  private onListDragOver(e: DragEvent) {
-    if (this.draggedIndex === null) {
-      return;
-    }
-    this.updateAutoScroll(e.clientY);
   }
 
   private listElement(): HTMLElement | null {
@@ -255,6 +251,7 @@ export class QueueList extends LitElement {
     if (!this.pointerDragging) {
       return;
     }
+    window.removeEventListener('keydown', this.onDragKeyDown);
     const moved = Math.abs(this.pointerOffsetY) > 8;
     if (moved && this.dropIndex !== null && this.dropPosition) {
       this.onDrop(this.dropIndex, this.dropPosition);
@@ -272,13 +269,10 @@ export class QueueList extends LitElement {
   }
 
   private onPointerCancel() {
+    window.removeEventListener('keydown', this.onDragKeyDown);
     this.pointerDragging = false;
     this.pointerOffsetY = 0;
     this.clearDragState();
-  }
-
-  private onEndZoneDragOver(e: DragEvent) {
-    e.preventDefault();
   }
 
   private onKeyboardMove(realIndex: number, direction: -1 | 1) {
@@ -291,18 +285,6 @@ export class QueueList extends LitElement {
       return;
     }
     this.dispatchAction({ type: 'move-to-position', payload: { fromIndex: realIndex, toIndex } });
-  }
-
-  private onEndZoneDrop(e: DragEvent) {
-    e.preventDefault();
-    if (this.operationRunning || this.draggedIndex === null) {
-      return;
-    }
-    const lastIndex = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
-    if (this.draggedIndex !== lastIndex) {
-      this.dispatchAction({ type: 'move-to-position', payload: { fromIndex: this.draggedIndex, toIndex: lastIndex } });
-    }
-    this.clearDragState();
   }
 
   private onDrop(targetIndex: number, position: 'before' | 'after') {
@@ -376,9 +358,6 @@ export class QueueList extends LitElement {
       display: flex;
       justify-content: center;
       padding: 2rem;
-    }
-    .end-drop-zone {
-      min-height: 1.5rem;
     }
   `;
 }
