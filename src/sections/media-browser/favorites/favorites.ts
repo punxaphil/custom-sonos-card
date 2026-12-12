@@ -75,6 +75,13 @@ export class Favorites extends LitElement {
       this.dispatchEvent(customEvent('favorite-browse', mediaItem));
       return;
     }
+    if (mediaItem.media_class === 'playlist') {
+      const spotifyPlaylist = await this.store.mediaBrowseService.findSpotifyPlaylist(this.store.activePlayer, mediaItem.title);
+      if (spotifyPlaylist) {
+        this.dispatchEvent(customEvent('favorite-browse', spotifyPlaylist));
+        return;
+      }
+    }
     await this.playFavorite(mediaItem);
     this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, mediaItem));
   };

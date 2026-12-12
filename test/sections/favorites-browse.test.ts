@@ -17,6 +17,10 @@ async function renderFavorites() {
     config: {},
     activePlayer: { id: 'media_player.kok' },
     mediaBrowseService: {
+      findSpotifyPlaylist: async (_player: unknown, title: string) =>
+        title === 'Soft Complete'
+          ? { title, media_content_id: 'spotify://x/spotify:playlist:1', media_content_type: 'spotify://playlist', can_expand: true }
+          : null,
       getFavorites: async () => [
         { title: 'My Playlist', media_content_id: 'pl1', media_content_type: 'playlist', can_play: true, can_expand: true },
         { title: 'Radio', media_content_id: 'r1', media_content_type: 'music', can_play: true },
@@ -48,4 +52,26 @@ it('still plays non-expandable favorites', async () => {
   icons.dispatchEvent(new CustomEvent('item-selected', { detail: { title: 'Radio', media_content_id: 'r1', media_content_type: 'music' } }));
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(playMedia).toHaveBeenCalledOnce();
+});
+
+it('opens a non-expandable Sonos playlist favorite via its Spotify playlist', async () => {
+  const { el, playMedia } = await renderFavorites();
+  const browsed: { media_content_id?: string }[] = [];
+  el.addEventListener('favorite-browse', (e) => browsed.push((e as CustomEvent).detail));
+  const icons = el.shadowRoot!.querySelector('sonos-favorites-icons') as LitElement;
+  icons.dispatchEvent(
+    new CustomEvent('item-selected', {
+      detail: {
+        title: 'Soft Complete',
+        media_class: 'playlist',
+        media_content_id: 'FV:2/73',
+        media_content_type: 'favorite_item_id',
+        can_play: true,
+        can_expand: false,
+      },
+    }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(browsed[0]?.media_content_id).toContain('spotify:playlist');
+  expect(playMedia).not.toHaveBeenCalled();
 });
