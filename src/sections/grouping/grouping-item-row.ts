@@ -16,13 +16,9 @@ class GroupingItemRow extends LitElement {
     const isSelected = item.isSelected || nothing;
     return html`
       <div class="item" selected=${isSelected} modified=${isModified} disabled=${isDisabled} compact=${isCompact}>
+        <ha-icon class="icon" selected=${isSelected} .icon="mdi:${item.icon}" @click=${this.handleToggle}></ha-icon>
         ${
-          item.player.attributes.icon
-            ? html`<span class="icon-wrap" @click=${this.handleToggle}>
-                <ha-icon class="icon custom" selected=${isSelected} .icon=${item.player.attributes.icon}></ha-icon>
-                ${item.isSelected ? html`<ha-icon class="check-badge" .icon=${'mdi:check-circle'}></ha-icon>` : nothing}
-              </span>`
-            : html`<ha-icon class="icon" selected=${isSelected} .icon="mdi:${item.icon}" @click=${this.handleToggle}></ha-icon>`
+          item.player.attributes.icon ? html`<ha-icon class="icon custom" .icon=${item.player.attributes.icon} @click=${this.handleToggle}></ha-icon>` : nothing
         }
         <div class="name-and-volume">
           <span class="name">${item.name}</span>
@@ -60,23 +56,9 @@ class GroupingItemRow extends LitElement {
         padding-right: 0.5rem;
         flex-shrink: 0;
       }
-      .icon-wrap {
-        position: relative;
-        display: inline-flex;
-        flex-shrink: 0;
-        cursor: pointer;
-      }
       .icon.custom {
         color: var(--secondary-text-color);
-      }
-      .check-badge {
-        position: absolute;
-        right: 0.1rem;
-        bottom: -0.25rem;
-        --mdc-icon-size: 14px;
-        color: var(--accent-color);
-        background: var(--card-background-color, transparent);
-        border-radius: 50%;
+        cursor: pointer;
       }
       .item[selected] .icon {
         color: var(--accent-color);
@@ -85,8 +67,7 @@ class GroupingItemRow extends LitElement {
         font-weight: bold;
         font-style: italic;
       }
-      .item[disabled] .icon,
-      .item[disabled] .check-badge {
+      .item[disabled] .icon {
         color: var(--disabled-text-color);
       }
       .name-and-volume {

@@ -445,7 +445,7 @@ grouping:
   skipApplyButton: true # default is false. Will skip the apply button when grouping.
 ```
 
-If a player entity has a custom icon set in Home Assistant (Settings → Devices & services → entity → icon), that icon is shown for the player in the grouping section, with a small check badge when the player is selected. Players without a custom icon keep the checkbox circle.
+If a player entity has a custom icon set in Home Assistant (Settings → Devices & services → entity → icon), that icon is shown next to the checkbox in the grouping section. Players without a custom icon only show the checkbox circle.
 
 
 ### Volumes Configuration
