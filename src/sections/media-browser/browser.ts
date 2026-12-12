@@ -21,6 +21,7 @@ interface NavigateId {
 
 let currentPath: NavigateId[] | null = null;
 let currentPathTitle = '';
+let currentFromFavorites = false;
 
 const ROOT_NAV: NavigateId = { media_content_id: undefined, media_content_type: undefined };
 const START_PATH_KEY = 'sonos-card-media-browser-start';
@@ -28,19 +29,24 @@ const START_PATH_KEY = 'sonos-card-media-browser-start';
 export class MediaBrowserBrowser extends LitElement {
   @property({ attribute: false }) store!: Store;
   @property({ type: String }) layout = 'auto';
+  @property({ attribute: false }) initialFavorite?: MediaPlayerItem;
   @state() navigateIds: NavigateId[] = [];
   @state() currentTitle = '';
   @state() private isCurrentPathStart = false;
   @state() private playAllLoading = false;
   @state() private playAllWarning = '';
   @state() private mediaLoaded = false;
+  @state() private fromFavorites = false;
   @query('sonos-ha-media-player-browse') private mediaBrowser?: HaMediaPlayerBrowse;
 
   connectedCallback() {
     super.connectedCallback();
-    if (currentPath) {
+    if (this.initialFavorite) {
+      this.navigateToFavorite(this.initialFavorite);
+    } else if (currentPath) {
       this.navigateIds = currentPath;
       this.currentTitle = currentPathTitle;
+      this.fromFavorites = currentFromFavorites;
     } else {
       this.restoreFromStartPath();
     }
@@ -61,6 +67,20 @@ export class MediaBrowserBrowser extends LitElement {
     }
   }
 
+  navigateToFavorite(item: MediaPlayerItem) {
+    this.fromFavorites = true;
+    this.navigateIds = [
+      {
+        media_content_id: item.media_content_id,
+        media_content_type: item.media_content_type,
+        title: item.title,
+      },
+    ];
+    this.currentTitle = item.title || '';
+    this.saveCurrentState();
+    this.updateIsCurrentPathStart();
+  }
+
   navigateToShortcut(shortcut: MediaBrowserShortcut) {
     this.navigateIds = [
       ROOT_NAV,
@@ -78,6 +98,7 @@ export class MediaBrowserBrowser extends LitElement {
   private saveCurrentState() {
     currentPath = this.navigateIds;
     currentPathTitle = this.currentTitle;
+    currentFromFavorites = this.fromFavorites;
   }
 
   private updateIsCurrentPathStart() {
@@ -100,6 +121,11 @@ export class MediaBrowserBrowser extends LitElement {
 
   private goBack = () => {
     if (this.navigateIds.length <= 1) {
+      if (this.fromFavorites) {
+        this.fromFavorites = false;
+        this.saveCurrentState();
+        this.goToFavorites();
+      }
       return;
     }
     this.navigateIds = this.navigateIds.slice(0, -1);
@@ -121,7 +147,7 @@ export class MediaBrowserBrowser extends LitElement {
           ? ''
           : html`<div class="header">
               ${
-                this.navigateIds.length > 1
+                this.navigateIds.length > 1 || this.fromFavorites
                   ? html`<sonos-icon-button .path=${mdiArrowLeft} @click=${this.goBack}></sonos-icon-button>`
                   : html`<div class="spacer"></div>`
               }
@@ -139,6 +165,11 @@ export class MediaBrowserBrowser extends LitElement {
               ></sonos-icon-button>
               ${renderLayoutMenu(this.layout, this.handleLayoutChange)}
             </div>`
+      }
+      ${
+        config.hideHeader && this.fromFavorites
+          ? html`<div class="header"><sonos-icon-button .path=${mdiArrowLeft} @click=${this.goBack} title="Back to favorites"></sonos-icon-button></div>`
+          : nothing
       }
       ${keyed(
         this.layout,

@@ -112,6 +112,7 @@ export class MusicAssistantService {
       media_content_type: mediaType,
       thumbnail,
       can_play: true,
+      can_expand: ['playlist', 'album', 'artist'].includes(mediaType),
       favoriteType: this.getFavoriteTypeLabel(mediaType),
     };
   }

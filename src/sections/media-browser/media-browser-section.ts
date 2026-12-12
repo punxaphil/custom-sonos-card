@@ -24,6 +24,7 @@ export class MediaBrowser extends LitElement {
   @state() private isCurrentPathStart = false;
   @state() private layout: LayoutType = 'auto';
   @state() private view: ViewType = 'favorites';
+  @state() private pendingFavorite: unknown = undefined;
   @query('sonos-media-browser-browser') private browserComponent?: MediaBrowserBrowser;
 
   connectedCallback() {
@@ -109,6 +110,13 @@ export class MediaBrowser extends LitElement {
     void this.updateComplete.then(() => this.browserComponent?.navigateToShortcut(shortcut));
   };
 
+  private onFavoriteBrowse = (event: CustomEvent) => {
+    this.pendingFavorite = event.detail;
+    this.view = 'browser';
+    currentView = 'browser';
+    void this.updateComplete.then(() => this.browserComponent?.navigateToFavorite(event.detail));
+  };
+
   private onMediaItemSelected = (event: CustomEvent) => {
     this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, event.detail));
   };
@@ -152,7 +160,12 @@ export class MediaBrowser extends LitElement {
               ${renderLayoutMenu(this.layout, this.handleMenuAction)}
             </div>`
       }
-      <sonos-favorites .store=${this.store} .layout=${this.layout} @item-selected=${this.onMediaItemSelected}></sonos-favorites>
+      <sonos-favorites
+        .store=${this.store}
+        .layout=${this.layout}
+        @item-selected=${this.onMediaItemSelected}
+        @favorite-browse=${this.onFavoriteBrowse}
+      ></sonos-favorites>
     `;
   }
 
@@ -161,6 +174,7 @@ export class MediaBrowser extends LitElement {
       <sonos-media-browser-browser
         .store=${this.store}
         .layout=${this.layout}
+        .initialFavorite=${this.pendingFavorite}
         @item-selected=${this.onMediaItemSelected}
         @go-to-favorites=${this.goToFavorites}
         @layout-change=${this.onBrowserLayoutChange}
