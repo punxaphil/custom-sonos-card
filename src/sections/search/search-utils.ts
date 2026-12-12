@@ -50,11 +50,9 @@ export function providerLabel(provider?: string): string | undefined {
   return PROVIDER_LABELS[domain] ?? domain.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function toMediaPlayerItem(item: SearchResultItem, showProvider = false): MediaPlayerItem {
-  const provider = showProvider ? providerLabel(item.provider) : undefined;
-  const subtitle = [item.subtitle, provider].filter(Boolean).join(' · ');
+export function toMediaPlayerItem(item: SearchResultItem): MediaPlayerItem {
   return {
-    title: subtitle ? `${item.title} ${subtitle}` : item.title,
+    title: item.subtitle ? `${item.title} ${item.subtitle}` : item.title,
     media_content_id: item.uri,
     media_content_type: item.mediaType,
     thumbnail: item.imageUrl,

@@ -82,7 +82,7 @@ export class SearchResults extends LitElement {
             this.results,
             (item) => item.uri,
             (item, index) => {
-              const mediaPlayerItem = toMediaPlayerItem(item, this.store.config.search?.showProvider);
+              const mediaPlayerItem = toMediaPlayerItem(item);
               return html`
                 <sonos-media-row
                   @click=${() => this.onItemClick(index)}
@@ -97,6 +97,7 @@ export class SearchResults extends LitElement {
                   @checkbox-change=${(e: CustomEvent) => this.onCheckboxChange(index, e.detail.checked)}
                   @favorite-toggle=${() => this.toggleItemState(index, 'favorite')}
                   @library-toggle=${() => this.toggleItemState(index, 'library')}
+                  .providerLabel=${this.store.config.search?.showProvider ? providerLabel(item.provider) : undefined}
                   .store=${this.store}
                 ></sonos-media-row>
               `;
@@ -105,11 +106,6 @@ export class SearchResults extends LitElement {
         </ha-list-base>
       </div>
     `;
-  }
-
-  private gridSubtitle(item: SearchResultItem): string {
-    const provider = this.store.config.search?.showProvider ? providerLabel(item.provider) : undefined;
-    return [item.subtitle, provider].filter(Boolean).join(' · ');
   }
 
   private renderGrid(hasContent: boolean) {
@@ -146,7 +142,12 @@ export class SearchResults extends LitElement {
                   }
                   <div class="grid-info">
                     <div class="grid-title">${item.title}</div>
-                    ${this.gridSubtitle(item) ? html`<div class="grid-subtitle">${this.gridSubtitle(item)}</div>` : ''}
+                    ${item.subtitle ? html`<div class="grid-subtitle">${item.subtitle}</div>` : ''}
+                    ${
+                      this.store.config.search?.showProvider && providerLabel(item.provider)
+                        ? html`<div class="grid-provider">${providerLabel(item.provider)}</div>`
+                        : ''
+                    }
                   </div>
                 </div>
               `;
@@ -370,6 +371,12 @@ export class SearchResults extends LitElement {
           color: var(--secondary-text-color);
           overflow: hidden;
           text-overflow: ellipsis;
+          white-space: nowrap;
+          margin-top: 2px;
+        }
+        .grid-provider {
+          font-size: calc(var(--sonos-font-size, 1rem) * 0.75);
+          color: var(--secondary-text-color);
           white-space: nowrap;
           margin-top: 2px;
         }

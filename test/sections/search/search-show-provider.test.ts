@@ -1,14 +1,11 @@
-import { expect, it } from 'vitest';
-import { providerLabel, toMediaPlayerItem } from '../../../src/sections/search/search-utils';
-import { SearchResultItem } from '../../../src/sections/search/search.types';
+import { LitElement } from 'lit';
+import { afterEach, expect, it } from 'vitest';
+import '../../../src/components/media-row';
+import { providerLabel } from '../../../src/sections/search/search-utils';
 
-const track: SearchResultItem = {
-  title: 'U2 - One',
-  subtitle: '(Achtung Baby)',
-  uri: 'spotify://track/1',
-  mediaType: 'track',
-  provider: 'spotify',
-};
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 it('labels known providers and strips instance suffixes', () => {
   expect(providerLabel('spotify')).toBe('Spotify');
@@ -20,10 +17,19 @@ it('labels known providers and strips instance suffixes', () => {
   expect(providerLabel('')).toBeUndefined();
 });
 
-it('appends the provider to the row title only when enabled', () => {
-  expect(toMediaPlayerItem(track).title).toBe('U2 - One (Achtung Baby)');
-  expect(toMediaPlayerItem(track, false).title).toBe('U2 - One (Achtung Baby)');
-  expect(toMediaPlayerItem(track, true).title).toBe('U2 - One (Achtung Baby) · Spotify');
-  expect(toMediaPlayerItem({ ...track, subtitle: undefined, provider: 'ytmusic' }, true).title).toBe('U2 - One YouTube Music');
-  expect(toMediaPlayerItem({ ...track, provider: undefined }, true).title).toBe('U2 - One (Achtung Baby)');
+it('renders the provider outside the truncated title so ellipsis cannot hide it', async () => {
+  const row = document.createElement('sonos-media-row') as LitElement & {
+    store: unknown;
+    item: unknown;
+    providerLabel?: string;
+  };
+  row.store = { config: {} };
+  row.item = { title: 'A very long title that fills the whole row', media_content_id: 'x', media_content_type: 'track' };
+  row.providerLabel = 'YouTube Music';
+  document.body.append(row);
+  await row.updateComplete;
+
+  const label = row.shadowRoot!.querySelector('.provider-label');
+  expect(label?.textContent).toBe('YouTube Music');
+  expect(row.shadowRoot!.querySelector('ha-list-item-button')?.contains(label)).toBe(false);
 });
