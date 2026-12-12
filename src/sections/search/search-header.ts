@@ -20,6 +20,7 @@ import '../../components/icon-button';
 import './search-filter-menu';
 import { HeaderIcon, LibraryFilter, SearchFilterAction, SearchHeaderAction, SearchMediaType, SearchViewMode } from './search.types';
 import { OperationProgress } from '../../types';
+import { getAllowedMediaTypes } from './search-utils';
 
 const ALL_HEADER_ICONS: HeaderIcon[] = [
   { type: 'track', icon: mdiMusic, title: 'Tracks' },
@@ -54,11 +55,11 @@ export class SearchHeader extends LitElement {
   @state() private visibleCount = ALL_HEADER_ICONS.length;
 
   private get headerIcons(): HeaderIcon[] {
-    if (!this.showOnlyMediaTypes || this.showOnlyMediaTypes.length === 0) {
-      return ALL_HEADER_ICONS;
-    }
+    // getAllowedMediaTypes falls back to all types for an empty or
+    // all-invalid whitelist, matching what a search would do.
+    const allowed = getAllowedMediaTypes({ showOnlyMediaTypes: this.showOnlyMediaTypes });
     // The library filter is not a media type and always stays.
-    return ALL_HEADER_ICONS.filter((icon) => icon.type === 'library-filter' || this.showOnlyMediaTypes!.includes(icon.type));
+    return ALL_HEADER_ICONS.filter((icon) => icon.type === 'library-filter' || allowed.includes(icon.type));
   }
 
   private resizeObserver?: ResizeObserver;

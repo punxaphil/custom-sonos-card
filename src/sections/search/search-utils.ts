@@ -102,7 +102,7 @@ const ALL_SEARCH_TYPES: SearchMediaType[] = ['track', 'artist', 'album', 'playli
 // showOnlyMediaTypes whitelist. Unknown values are ignored, and an
 // empty or all-invalid list means no restriction.
 export function getAllowedMediaTypes(config: SearchConfig): SearchMediaType[] {
-  const allowed = (config.showOnlyMediaTypes ?? []).filter((type) => ALL_SEARCH_TYPES.includes(type));
+  const allowed = [...new Set((config.showOnlyMediaTypes ?? []).filter((type) => ALL_SEARCH_TYPES.includes(type)))];
   return allowed.length > 0 ? allowed : ALL_SEARCH_TYPES;
 }
 

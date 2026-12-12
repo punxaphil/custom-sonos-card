@@ -6,6 +6,10 @@ import { getAllowedMediaTypes, performMassSearch } from '../../../src/sections/s
 import type { SearchHeader } from '../../../src/sections/search/search-header';
 import '../../../src/sections/search/search-header';
 import type { SearchMediaType } from '../../../src/sections/search/search.types';
+import { Search } from '../../../src/sections/search/search-section';
+import '../../../src/sections/search/search-section';
+
+customElements.define('test-whitelist-search', Search);
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -24,6 +28,10 @@ describe('getAllowedMediaTypes', () => {
   it('returns all types without a whitelist', () => {
     expect(getAllowedMediaTypes({})).toEqual(['track', 'artist', 'album', 'playlist', 'radio', 'podcast']);
     expect(getAllowedMediaTypes({ showOnlyMediaTypes: [] })).toEqual(['track', 'artist', 'album', 'playlist', 'radio', 'podcast']);
+  });
+
+  it('deduplicates whitelist entries', () => {
+    expect(getAllowedMediaTypes({ showOnlyMediaTypes: ['album', 'album', 'track'] })).toEqual(['album', 'track']);
   });
 
   it('returns the whitelist and ignores unknown values', () => {
@@ -85,11 +93,41 @@ describe('search header icons with a whitelist', () => {
     expect(titles).toContain('All sources');
   });
 
+  it('shows all media type icons for an all-invalid whitelist', async () => {
+    const header = createHeader(['bogus' as SearchMediaType]);
+    await header.updateComplete;
+    const titles = [...header.shadowRoot!.querySelectorAll('sonos-icon-button')].map((b) => b.getAttribute('title'));
+    expect(titles).toContain('Search Artists');
+    expect(titles).toContain('Search Podcasts');
+  });
+
   it('shows all media type icons without a whitelist', async () => {
     const header = createHeader(undefined);
     await header.updateComplete;
     const titles = [...header.shadowRoot!.querySelectorAll('sonos-icon-button')].map((b) => b.getAttribute('title'));
     expect(titles).toContain('Search Artists');
     expect(titles).toContain('Search Podcasts');
+  });
+});
+
+describe('whitelist change on a mounted search section', () => {
+  it('prunes selections the new whitelist no longer allows', async () => {
+    const element = document.createElement('test-whitelist-search') as Search;
+    const storeWith = (showOnlyMediaTypes: SearchMediaType[]): Store => {
+      const store: Store = Object.create(Store.prototype);
+      store.config = { type: 'custom:sonos-card', search: { showOnlyMediaTypes } };
+      return store;
+    };
+    element.store = storeWith(['album', 'podcast']);
+    document.body.append(element);
+    await element.updateComplete;
+
+    const internals = element as unknown as { mediaTypes: Set<SearchMediaType>; searchText: string };
+    internals.mediaTypes = new Set<SearchMediaType>(['album', 'podcast']);
+    internals.searchText = 'amy';
+
+    element.store = storeWith(['album']);
+    await element.updateComplete;
+    expect([...internals.mediaTypes]).toEqual(['album']);
   });
 });
