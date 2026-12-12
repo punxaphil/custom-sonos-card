@@ -47,6 +47,11 @@ export const SEARCH_SCHEMA = [
     help: 'Only show and search these media types. Leave empty for all.',
   },
   {
+    name: 'showProvider',
+    selector: { boolean: {} },
+    help: 'Show which music provider each search result comes from',
+  },
+  {
     type: 'select',
     options: Object.entries(viewModeOptions).map((entry) => entry),
     name: 'defaultViewMode',

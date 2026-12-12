@@ -35,6 +35,7 @@ export interface SearchConfig {
   massConfigEntryId?: string;
   defaultMediaType?: SearchMediaType;
   showOnlyMediaTypes?: SearchMediaType[];
+  showProvider?: boolean;
   searchLimit?: number;
   title?: string;
   hideActivePlayerName?: boolean;

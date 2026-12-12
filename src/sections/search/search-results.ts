@@ -5,7 +5,7 @@ import Store from '../../model/store';
 import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent } from '../../utils/utils';
 import { clearSelection, invertSelection, updateSelection } from '../../utils/selection-utils';
-import { toMediaPlayerItem, toggleMassItemProperty, getMediaTypeIcon } from './search-utils';
+import { toMediaPlayerItem, toggleMassItemProperty, getMediaTypeIcon, providerLabel } from './search-utils';
 import { getSelectedItems, executeBatchPlay, executeBatchQueue } from './search-batch-utils';
 import { searchResultsStyles } from './styles';
 import '../../components/media-row';
@@ -82,7 +82,7 @@ export class SearchResults extends LitElement {
             this.results,
             (item) => item.uri,
             (item, index) => {
-              const mediaPlayerItem = toMediaPlayerItem(item);
+              const mediaPlayerItem = toMediaPlayerItem(item, this.store.config.search?.showProvider);
               return html`
                 <sonos-media-row
                   @click=${() => this.onItemClick(index)}
@@ -105,6 +105,11 @@ export class SearchResults extends LitElement {
         </ha-list-base>
       </div>
     `;
+  }
+
+  private gridSubtitle(item: SearchResultItem): string {
+    const provider = this.store.config.search?.showProvider ? providerLabel(item.provider) : undefined;
+    return [item.subtitle, provider].filter(Boolean).join(' · ');
   }
 
   private renderGrid(hasContent: boolean) {
@@ -141,7 +146,7 @@ export class SearchResults extends LitElement {
                   }
                   <div class="grid-info">
                     <div class="grid-title">${item.title}</div>
-                    ${item.subtitle ? html`<div class="grid-subtitle">${item.subtitle}</div>` : ''}
+                    ${this.gridSubtitle(item) ? html`<div class="grid-subtitle">${this.gridSubtitle(item)}</div>` : ''}
                   </div>
                 </div>
               `;

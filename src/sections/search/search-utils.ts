@@ -19,9 +19,42 @@ export function getMediaTypeIcon(mediaType: MusicAssistantMediaType): string {
   return MEDIA_TYPE_ICONS[mediaType] ?? mdiMusic;
 }
 
-export function toMediaPlayerItem(item: SearchResultItem): MediaPlayerItem {
+const PROVIDER_LABELS: Record<string, string> = {
+  amazon_music: 'Amazon Music',
+  apple_music: 'Apple Music',
+  audible: 'Audible',
+  deezer: 'Deezer',
+  filesystem: 'Files',
+  jellyfin: 'Jellyfin',
+  library: 'Library',
+  navidrome: 'Navidrome',
+  plex: 'Plex',
+  podcastfeed: 'Podcast Feed',
+  qobuz: 'Qobuz',
+  radiobrowser: 'Radio Browser',
+  soundcloud: 'SoundCloud',
+  spotify: 'Spotify',
+  subsonic: 'Subsonic',
+  tidal: 'Tidal',
+  tunein: 'TuneIn',
+  ytmusic: 'YouTube Music',
+};
+
+// Music Assistant reports the provider as a domain, sometimes with an
+// instance suffix (e.g. "spotify--a1b2"). Show a readable name.
+export function providerLabel(provider?: string): string | undefined {
+  if (!provider) {
+    return undefined;
+  }
+  const domain = provider.split('--')[0];
+  return PROVIDER_LABELS[domain] ?? domain.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function toMediaPlayerItem(item: SearchResultItem, showProvider = false): MediaPlayerItem {
+  const provider = showProvider ? providerLabel(item.provider) : undefined;
+  const subtitle = [item.subtitle, provider].filter(Boolean).join(' · ');
   return {
-    title: item.subtitle ? `${item.title} ${item.subtitle}` : item.title,
+    title: subtitle ? `${item.title} ${subtitle}` : item.title,
     media_content_id: item.uri,
     media_content_type: item.mediaType,
     thumbnail: item.imageUrl,
