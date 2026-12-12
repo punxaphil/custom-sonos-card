@@ -41,6 +41,7 @@ export const GROUPING_SCHEMA = [
   {
     name: 'showCustomIcons',
     selector: { boolean: {} },
+    default: true,
     help: 'Show entity custom icons next to the checkbox (default: on)',
   },
   {
