@@ -485,8 +485,11 @@ search:
   hideActivePlayerName: true # default is false. Hides the current player/group name in the search header.
   massConfigEntryId: '' # Leave empty to auto-discover Music Assistant. Only needed if you have multiple Music Assistant instances.
   defaultMediaType: track # default is none. Pre-select a media type (track, artist, album, playlist, radio, podcast).
+  defaultViewMode: grid # default is list. Default search results view: list or grid (thumbnails).
+  gridColumns: 4 # default is 4. Number of columns in grid view.
   searchLimit: 50 # default is 50. Maximum number of results to show per search.
-  autoSearchMinChars: 3 # default is 3. Minimum characters before auto-search triggers.
+  autoSearchMinChars: 3 # default is 2. Minimum characters before auto-search triggers.
+  autoSearchDebounceMs: 1000 # default is 1000. Delay in milliseconds after typing before auto-search triggers.
 ```
 
 Queue supports:
