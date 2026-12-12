@@ -1,5 +1,5 @@
 import { LibraryFilter, SearchConfig, SearchExecutionState, SearchHost, SearchMediaType } from './search.types';
-import { performMassSearch, saveSearchState } from './search-utils';
+import { getAllowedMediaTypes, performMassSearch, saveSearchState } from './search-utils';
 
 export class SearchService {
   private debounceTimer?: ReturnType<typeof setTimeout>;
@@ -43,7 +43,15 @@ export class SearchService {
     const { searchLimit = 50 } = config;
 
     try {
-      const results = await performMassSearch(this.host.musicAssistantService, this.host.massConfigEntryId, searchText, mediaTypes, libraryFilter, searchLimit);
+      const results = await performMassSearch(
+        this.host.musicAssistantService,
+        this.host.massConfigEntryId,
+        searchText,
+        mediaTypes,
+        libraryFilter,
+        searchLimit,
+        getAllowedMediaTypes(config),
+      );
 
       if (requestId === this.searchRequestId) {
         this.updateHost({ results });

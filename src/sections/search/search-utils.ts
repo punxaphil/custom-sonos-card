@@ -1,5 +1,5 @@
 import { mdiAccount, mdiAlbum, mdiMusic, mdiPlaylistMusic, mdiPodcast, mdiRadio } from '@mdi/js';
-import { LibraryFilter, MusicAssistantMediaType, SearchMediaType, SearchResultItem, SearchState, SearchViewMode } from './search.types';
+import { LibraryFilter, MusicAssistantMediaType, SearchConfig, SearchMediaType, SearchResultItem, SearchState, SearchViewMode } from './search.types';
 import { MediaPlayerItem } from '../../types';
 import type { MusicAssistantService } from '../../services/music-assistant-service';
 
@@ -98,6 +98,14 @@ export async function toggleMassItemProperty(
 
 const ALL_SEARCH_TYPES: SearchMediaType[] = ['track', 'artist', 'album', 'playlist', 'radio', 'podcast'];
 
+// The media types the search section may show and search, from the
+// showOnlyMediaTypes whitelist. Unknown values are ignored, and an
+// empty or all-invalid list means no restriction.
+export function getAllowedMediaTypes(config: SearchConfig): SearchMediaType[] {
+  const allowed = (config.showOnlyMediaTypes ?? []).filter((type) => ALL_SEARCH_TYPES.includes(type));
+  return allowed.length > 0 ? allowed : ALL_SEARCH_TYPES;
+}
+
 export async function performMassSearch(
   svc: MusicAssistantService,
   configEntryId: string,
@@ -105,7 +113,9 @@ export async function performMassSearch(
   mediaTypes: Set<SearchMediaType>,
   libraryFilter: LibraryFilter,
   searchLimit: number,
+  allowedTypes: SearchMediaType[] = ALL_SEARCH_TYPES,
 ): Promise<SearchResultItem[]> {
-  const typesToSearch = mediaTypes.size > 0 ? Array.from(mediaTypes) : ALL_SEARCH_TYPES;
+  const selected = Array.from(mediaTypes).filter((type) => allowedTypes.includes(type));
+  const typesToSearch = selected.length > 0 ? selected : allowedTypes;
   return svc.searchMultipleTypes(configEntryId, searchText.trim(), typesToSearch, searchLimit, libraryFilter);
 }

@@ -4,7 +4,7 @@ import Store from '../../model/store';
 import { LibraryFilter, SearchHeaderAction, SearchMediaType, SearchResultItem, SearchViewMode } from './search.types';
 import type { OperationProgress } from '../../types';
 import { MusicAssistantService } from '../../services/music-assistant-service';
-import { cycleLibraryFilter, restoreSearchState, saveSearchState } from './search-utils';
+import { cycleLibraryFilter, getAllowedMediaTypes, restoreSearchState, saveSearchState } from './search-utils';
 import { SearchService } from './search-service';
 import { searchStyles } from './styles';
 import './search-header';
@@ -64,7 +64,11 @@ export class Search extends LitElement {
       this.searchService = new SearchService(this);
       this.discoverConfigEntry();
       const { defaultMediaType } = this.searchConfig;
-      if (this.mediaTypes.size === 0 && defaultMediaType && (defaultMediaType as string) !== 'none') {
+      const allowedTypes = getAllowedMediaTypes(this.searchConfig);
+      // A remembered selection may contain types the whitelist no
+      // longer allows; drop those so hidden types are never searched.
+      this.mediaTypes = new Set(Array.from(this.mediaTypes).filter((type) => allowedTypes.includes(type)));
+      if (this.mediaTypes.size === 0 && defaultMediaType && (defaultMediaType as string) !== 'none' && allowedTypes.includes(defaultMediaType)) {
         this.mediaTypes = new Set([defaultMediaType]);
       }
     }
@@ -128,6 +132,7 @@ export class Search extends LitElement {
           <sonos-search-header
             .title=${title ?? 'Search'}
             .mediaTypes=${this.mediaTypes}
+            .showOnlyMediaTypes=${this.searchConfig.showOnlyMediaTypes}
             .selectMode=${this.selectMode}
             .hasSelection=${this.hasSelection}
             .showRadio=${!this.searchResults?.hasPodcastSelection(this.results)}
@@ -190,6 +195,9 @@ export class Search extends LitElement {
   }
 
   private toggleMediaType(type: SearchMediaType) {
+    if (!getAllowedMediaTypes(this.searchConfig).includes(type)) {
+      return;
+    }
     const newTypes = new Set(this.mediaTypes);
     if (newTypes.has(type)) {
       newTypes.delete(type);
