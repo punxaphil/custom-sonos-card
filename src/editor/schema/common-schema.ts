@@ -8,17 +8,25 @@ const options = {
   search: 'Search',
 };
 
-export const COMMON_SCHEMA = [
+export const SECTIONS_SCHEMA = [
   {
-    type: 'multi_select',
-    options: options,
     name: 'sections',
+    selector: {
+      select: {
+        multiple: true,
+        options: Object.entries(options).map(([value, label]) => ({ value, label })),
+      },
+    },
+    help: 'Sections to show in the card',
   },
   {
     type: 'select',
     options: Object.entries(options).map((entry) => entry),
     name: 'startSection',
   },
+];
+
+export const COMMON_SCHEMA = [
   {
     type: 'string',
     name: 'title',

@@ -2,7 +2,7 @@ import { html, TemplateResult } from 'lit';
 import { state } from 'lit/decorators.js';
 import { mdiPen, mdiPlus } from '@mdi/js';
 import { BaseEditor } from '../base-editor';
-import { COMMON_SCHEMA, ENTITIES_SCHEMA } from '../schema/common-schema';
+import { COMMON_SCHEMA, ENTITIES_SCHEMA, SECTIONS_SCHEMA } from '../schema/common-schema';
 import { supportsEntityNames } from '../../utils/entity-name-utils';
 import './predefined-group-editor';
 
@@ -21,6 +21,8 @@ class CommonTab extends BaseEditor {
       `;
     }
     return html`
+      <h3>Sections</h3>
+      ${this.renderForm(SECTIONS_SCHEMA)}
       <h3>Entities</h3>
       ${this.renderEntitiesForm()}
       <h3>Predefined Groups</h3>

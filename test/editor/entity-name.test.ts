@@ -42,13 +42,17 @@ afterEach(() => document.body.replaceChildren());
 describe('entity name editor', () => {
   it('exposes the native name selector on supported HA versions', async () => {
     const element = await editor('sonos-card-common-tab', hass('2026.4.0', vi.fn()));
-    const form = element.shadowRoot!.querySelector('sonos-card-editor-form') as EditorForm;
+    const form = [...element.shadowRoot!.querySelectorAll('sonos-card-editor-form')].find((f) =>
+      (f as EditorForm).schema.some(({ name }) => name === 'entityName'),
+    ) as EditorForm;
     expect(form.schema.find(({ name }) => name === 'entityName')).toMatchObject({ selector: { entity_name: {} } });
   });
 
   it('labels the native picker Entity name without explanatory text', async () => {
     const element = await editor('sonos-card-common-tab', hass('2026.4.0', vi.fn()));
-    const form = element.shadowRoot!.querySelector('sonos-card-editor-form') as EditorForm & BaseEditor;
+    const form = [...element.shadowRoot!.querySelectorAll('sonos-card-editor-form')].find((f) =>
+      (f as EditorForm).schema.some(({ name }) => name === 'entityName'),
+    ) as EditorForm & BaseEditor;
     await form.updateComplete;
     const nativeForm = form.shadowRoot!.querySelector('ha-form') as HTMLElement & {
       computeLabel: (schema: EditorForm['schema'][number]) => string;
@@ -63,13 +67,15 @@ describe('entity name editor', () => {
     ['2026.4.0', undefined],
   ])('hides the unsupported selector for %s', async (version, formatter) => {
     const element = await editor('sonos-card-common-tab', hass(version, formatter));
-    const form = element.shadowRoot!.querySelector('sonos-card-editor-form') as EditorForm;
-    expect(form.schema.some(({ name }) => name === 'entityName')).toBe(false);
+    const forms = [...element.shadowRoot!.querySelectorAll('sonos-card-editor-form')] as EditorForm[];
+    expect(forms.some((form) => form.schema.some(({ name }) => name === 'entityName'))).toBe(false);
   });
 
   it('persists the ordered name parts selected in the visual editor', async () => {
     const element = await editor('sonos-card-common-tab', hass('2026.4.0', vi.fn()));
-    const form = element.shadowRoot!.querySelector('sonos-card-editor-form') as EditorForm;
+    const form = [...element.shadowRoot!.querySelectorAll('sonos-card-editor-form')].find((f) =>
+      (f as EditorForm).schema.some(({ name }) => name === 'entityName'),
+    ) as EditorForm;
     const entityName: CardConfig['entityName'] = [{ type: 'area' }, { type: 'text', text: '·' }, { type: 'device' }];
     form.changed(new CustomEvent('value-changed', { detail: { value: { ...element.config, entityName } } }));
     expect(element.config.entityName).toEqual(entityName);
