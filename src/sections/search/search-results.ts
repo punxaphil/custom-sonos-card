@@ -5,7 +5,7 @@ import Store from '../../model/store';
 import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent } from '../../utils/utils';
 import { clearSelection, invertSelection, updateSelection } from '../../utils/selection-utils';
-import { toMediaPlayerItem, toggleMassItemProperty, getMediaTypeIcon } from './search-utils';
+import { toMediaPlayerItem, toggleMassItemProperty, getMediaTypeIcon, providerLabel } from './search-utils';
 import { getSelectedItems, executeBatchPlay, executeBatchQueue } from './search-batch-utils';
 import { searchResultsStyles } from './styles';
 import '../../components/media-row';
@@ -97,6 +97,7 @@ export class SearchResults extends LitElement {
                   @checkbox-change=${(e: CustomEvent) => this.onCheckboxChange(index, e.detail.checked)}
                   @favorite-toggle=${() => this.toggleItemState(index, 'favorite')}
                   @library-toggle=${() => this.toggleItemState(index, 'library')}
+                  .providerLabel=${this.store.config.search?.showProvider ? providerLabel(item.provider) : undefined}
                   .store=${this.store}
                 ></sonos-media-row>
               `;
@@ -142,6 +143,11 @@ export class SearchResults extends LitElement {
                   <div class="grid-info">
                     <div class="grid-title">${item.title}</div>
                     ${item.subtitle ? html`<div class="grid-subtitle">${item.subtitle}</div>` : ''}
+                    ${
+                      this.store.config.search?.showProvider && providerLabel(item.provider)
+                        ? html`<div class="grid-provider">${providerLabel(item.provider)}</div>`
+                        : ''
+                    }
                   </div>
                 </div>
               `;
@@ -366,6 +372,12 @@ export class SearchResults extends LitElement {
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
+          margin-top: 2px;
+        }
+        .grid-provider {
+          font-size: calc(var(--sonos-font-size, 1rem) * 0.75);
+          color: var(--secondary-text-color);
+          overflow-wrap: anywhere;
           margin-top: 2px;
         }
       `,

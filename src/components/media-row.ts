@@ -40,6 +40,7 @@ class MediaRow extends LitElement {
   @property({ type: Boolean }) favoriteLoading = false;
   @property({ type: Boolean }) isInLibrary: boolean | null = null;
   @property({ type: Boolean }) libraryLoading = false;
+  @property({ attribute: false }) providerLabel?: string;
 
   render() {
     const { itemBackgroundColor, itemTextColor, selectedItemBackgroundColor, selectedItemTextColor } = this.store?.config?.queue ?? {};
@@ -124,8 +125,10 @@ class MediaRow extends LitElement {
                   `
                 : renderFavoritesItem(this.item)
             }
+            ${this.providerLabel ? html`<span class="visually-hidden">, ${this.providerLabel}</span>` : nothing}
           </div>
         </ha-list-item-button>
+        ${this.providerLabel ? html`<span class="provider-label">${this.providerLabel}</span>` : nothing}
         <div class="meta-content" ?hidden=${!this.playing && !hasBadges}>
           <sonos-playing-bars .show=${this.playing} ?hidden=${!this.playing}></sonos-playing-bars>
           ${
@@ -378,6 +381,23 @@ class MediaRow extends LitElement {
 
         .drop-after {
           box-shadow: inset 0 -2px 0 var(--primary-color, #03a9f4);
+        }
+
+        .visually-hidden {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+
+        .provider-label {
+          flex-shrink: 0;
+          margin-inline: 0.5rem 0.25rem;
+          font-size: 0.8em;
+          white-space: nowrap;
+          opacity: 0.75;
         }
 
         .drag-handle {

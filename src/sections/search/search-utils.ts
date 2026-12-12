@@ -19,6 +19,41 @@ export function getMediaTypeIcon(mediaType: MusicAssistantMediaType): string {
   return MEDIA_TYPE_ICONS[mediaType] ?? mdiMusic;
 }
 
+// Only providers whose readable name cannot be derived from the domain
+// need an entry here; everything else is title-cased automatically
+// (apple_music -> Apple Music), so new providers work without updates.
+const PROVIDER_LABELS: Record<string, string> = {
+  bbc_sounds: 'BBC Sounds',
+  filesystem: 'Files',
+  filesystem_google_drive: 'Google Drive',
+  filesystem_local: 'Files',
+  filesystem_nfs: 'Files',
+  filesystem_onedrive: 'OneDrive',
+  filesystem_smb: 'Files',
+  ibroadcast: 'iBroadcast',
+  opensubsonic: 'OpenSubsonic',
+  pocketcasts: 'Pocket Casts',
+  podcastfeed: 'Podcast Feed',
+  radiobrowser: 'Radio Browser',
+  radioparadise: 'Radio Paradise',
+  somafm: 'SomaFM',
+  soundcloud: 'SoundCloud',
+  sverigesradio: 'Sveriges Radio',
+  tunein: 'TuneIn',
+  yousee: 'YouSee Musik',
+  ytmusic: 'YouTube Music',
+};
+
+// Music Assistant reports the provider as a domain, sometimes with an
+// instance suffix (e.g. "spotify--a1b2"). Show a readable name.
+export function providerLabel(provider?: string): string | undefined {
+  if (!provider) {
+    return undefined;
+  }
+  const domain = provider.split('--')[0];
+  return PROVIDER_LABELS[domain] ?? domain.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function toMediaPlayerItem(item: SearchResultItem): MediaPlayerItem {
   return {
     title: item.subtitle ? `${item.title} ${item.subtitle}` : item.title,
