@@ -55,3 +55,16 @@ it('keeps queue activation separate from the Play next control and exposes the c
   third.querySelector<HTMLElement>('ha-list-item-button')!.click();
   expect(action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { type: 'item-click', payload: { displayIndex: 2 } } }));
 });
+
+it('sets row sizing variables on the list item button itself, not an ancestor', () => {
+  const MediaRow = customElements.get('sonos-media-row') as typeof LitElement;
+  const cssText = (MediaRow.styles as { cssText: string }[]).map((style) => style.cssText).join('\n');
+  const buttonRule = cssText.match(/ha-list-item-button\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(buttonRule).toContain('--ha-row-item-min-height: var(--row-height, 1.8rem)');
+  expect(buttonRule).toContain('--ha-row-item-padding-block: 0');
+  const frameRule = cssText.match(/\.row-frame\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(frameRule).not.toContain('--ha-row-item-min-height');
+  const partRule = cssText.match(/ha-list-item-button::part\(base\)\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(partRule).toContain('min-height: var(--ha-row-item-min-height)');
+  expect(partRule).toContain('padding-block: 0');
+});

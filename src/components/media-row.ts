@@ -340,12 +340,17 @@ class MediaRow extends LitElement {
           padding-inline: 0.1rem;
           border-radius: 0.3rem;
           color: var(--secondary-text-color);
-          --ha-row-item-min-height: var(--row-height, 1.8rem);
         }
 
         ha-list-item-button {
           flex: 1;
           min-width: 0;
+          /* Set the row sizing variables on the button itself, not on the
+             parent frame: a value inherited from an ancestor loses to the
+             component's own defaults (48px min-height, 12px padding) in
+             some browsers/themes, which made rows roughly twice as tall
+             as intended (issue #896). */
+          --ha-row-item-min-height: var(--row-height, 1.8rem);
           --ha-row-item-padding-inline: 0;
           --ha-row-item-padding-block: 0;
           --ha-row-item-gap: 0;
@@ -355,6 +360,8 @@ class MediaRow extends LitElement {
 
         ha-list-item-button::part(base) {
           height: var(--ha-row-item-min-height);
+          min-height: var(--ha-row-item-min-height);
+          padding-block: 0;
         }
 
         .current {
