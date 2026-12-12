@@ -20,6 +20,7 @@ import '../../components/icon-button';
 import './search-filter-menu';
 import { HeaderIcon, LibraryFilter, SearchFilterAction, SearchHeaderAction, SearchMediaType, SearchViewMode } from './search.types';
 import { OperationProgress } from '../../types';
+import { getAllowedMediaTypes } from './search-utils';
 
 const ALL_HEADER_ICONS: HeaderIcon[] = [
   { type: 'track', icon: mdiMusic, title: 'Tracks' },
@@ -42,6 +43,7 @@ const LIBRARY_LABELS: Record<LibraryFilter, string> = {
 export class SearchHeader extends LitElement {
   @property() title = 'Search';
   @property({ attribute: false }) mediaTypes!: Set<SearchMediaType>;
+  @property({ attribute: false }) showOnlyMediaTypes?: SearchMediaType[];
   @property({ type: Boolean }) selectMode = false;
   @property({ type: Boolean }) hasSelection = false;
   @property({ type: Boolean }) showRadio = true;
@@ -52,7 +54,21 @@ export class SearchHeader extends LitElement {
   @state() private filterMenuOpen = false;
   @state() private visibleCount = ALL_HEADER_ICONS.length;
 
+  private get headerIcons(): HeaderIcon[] {
+    // getAllowedMediaTypes falls back to all types for an empty or
+    // all-invalid whitelist, matching what a search would do.
+    const allowed = getAllowedMediaTypes({ showOnlyMediaTypes: this.showOnlyMediaTypes });
+    // The library filter is not a media type and always stays.
+    return ALL_HEADER_ICONS.filter((icon) => icon.type === 'library-filter' || allowed.includes(icon.type));
+  }
+
   private resizeObserver?: ResizeObserver;
+
+  updated(changed: Map<string, unknown>) {
+    if (changed.has('showOnlyMediaTypes')) {
+      this.calculateVisibleCount();
+    }
+  }
 
   firstUpdated() {
     this.resizeObserver = new ResizeObserver(() => this.calculateVisibleCount());
@@ -74,7 +90,7 @@ export class SearchHeader extends LitElement {
     const headerPadding = 16; // 0.5rem * 2
     const titleMinWidth = 60;
     const fixedButtonsWidth = ICON_BUTTON_WIDTH * 2; // view-mode toggle + select-mode toggle
-    const total = ALL_HEADER_ICONS.length;
+    const total = this.headerIcons.length;
 
     // Try fitting all icons without dots button
     const availableWithoutDots = hostWidth - headerPadding - titleMinWidth - fixedButtonsWidth;
@@ -95,11 +111,11 @@ export class SearchHeader extends LitElement {
   }
 
   private get visibleIcons(): HeaderIcon[] {
-    return ALL_HEADER_ICONS.slice(0, this.visibleCount);
+    return this.headerIcons.slice(0, this.visibleCount);
   }
 
   private get overflowIcons(): HeaderIcon[] {
-    return ALL_HEADER_ICONS.slice(this.visibleCount);
+    return this.headerIcons.slice(this.visibleCount);
   }
 
   private isIconActive(icon: HeaderIcon): boolean {

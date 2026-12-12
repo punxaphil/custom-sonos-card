@@ -4,7 +4,7 @@ import Store from '../../model/store';
 import { LibraryFilter, SearchHeaderAction, SearchMediaType, SearchResultItem, SearchViewMode } from './search.types';
 import type { OperationProgress } from '../../types';
 import { MusicAssistantService } from '../../services/music-assistant-service';
-import { cycleLibraryFilter, restoreSearchState, saveSearchState } from './search-utils';
+import { cycleLibraryFilter, getAllowedMediaTypes, restoreSearchState, saveSearchState } from './search-utils';
 import { SearchService } from './search-service';
 import { searchStyles } from './styles';
 import './search-header';
@@ -30,6 +30,7 @@ export class Search extends LitElement {
   @state() private hasSelection = false;
   @state() private viewMode: SearchViewMode = 'list';
   @state() private operationProgress: OperationProgress | null = null;
+  private lastWhitelistKey: string | null = null;
 
   @query('sonos-search-results') private searchResults!: SearchResults;
   @query('sonos-search-bar') private searchBar!: SearchBar;
@@ -59,12 +60,31 @@ export class Search extends LitElement {
         this.hasSelection = false;
       }
     }
+    if (changedProperties.has('store') && this.searchService) {
+      // The whitelist changed on a mounted section: drop selections it
+      // no longer allows and refresh an active search, so hidden types
+      // do not linger in the selection, placeholder or results.
+      const whitelistKey = JSON.stringify(this.searchConfig.showOnlyMediaTypes ?? null);
+      if (whitelistKey !== this.lastWhitelistKey) {
+        this.lastWhitelistKey = whitelistKey;
+        const allowedTypes = getAllowedMediaTypes(this.searchConfig);
+        this.mediaTypes = new Set(Array.from(this.mediaTypes).filter((type) => allowedTypes.includes(type)));
+        if (this.searchText.trim()) {
+          this.searchService.scheduleSearch(this.searchText, this.mediaTypes, this.libraryFilter, this.searchConfig);
+        }
+      }
+    }
     if (changedProperties.has('store') && !this.searchService) {
       this.musicAssistantService = new MusicAssistantService(this.store.hass);
       this.searchService = new SearchService(this);
+      this.lastWhitelistKey = JSON.stringify(this.searchConfig.showOnlyMediaTypes ?? null);
       this.discoverConfigEntry();
       const { defaultMediaType } = this.searchConfig;
-      if (this.mediaTypes.size === 0 && defaultMediaType && (defaultMediaType as string) !== 'none') {
+      const allowedTypes = getAllowedMediaTypes(this.searchConfig);
+      // A remembered selection may contain types the whitelist no
+      // longer allows; drop those so hidden types are never searched.
+      this.mediaTypes = new Set(Array.from(this.mediaTypes).filter((type) => allowedTypes.includes(type)));
+      if (this.mediaTypes.size === 0 && defaultMediaType && (defaultMediaType as string) !== 'none' && allowedTypes.includes(defaultMediaType)) {
         this.mediaTypes = new Set([defaultMediaType]);
       }
     }
@@ -128,6 +148,7 @@ export class Search extends LitElement {
           <sonos-search-header
             .title=${title ?? 'Search'}
             .mediaTypes=${this.mediaTypes}
+            .showOnlyMediaTypes=${this.searchConfig.showOnlyMediaTypes}
             .selectMode=${this.selectMode}
             .hasSelection=${this.hasSelection}
             .showRadio=${!this.searchResults?.hasPodcastSelection(this.results)}
@@ -190,6 +211,9 @@ export class Search extends LitElement {
   }
 
   private toggleMediaType(type: SearchMediaType) {
+    if (!getAllowedMediaTypes(this.searchConfig).includes(type)) {
+      return;
+    }
     const newTypes = new Set(this.mediaTypes);
     if (newTypes.has(type)) {
       newTypes.delete(type);

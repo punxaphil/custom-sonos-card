@@ -34,6 +34,7 @@ export interface HeaderIcon {
 export interface SearchConfig {
   massConfigEntryId?: string;
   defaultMediaType?: SearchMediaType;
+  showOnlyMediaTypes?: SearchMediaType[];
   searchLimit?: number;
   title?: string;
   hideActivePlayerName?: boolean;

@@ -35,6 +35,18 @@ export const SEARCH_SCHEMA = [
     name: 'defaultMediaType',
   },
   {
+    name: 'showOnlyMediaTypes',
+    selector: {
+      select: {
+        multiple: true,
+        options: Object.entries(mediaTypeOptions)
+          .filter(([value]) => value !== 'none')
+          .map(([value, label]) => ({ value, label })),
+      },
+    },
+    help: 'Only show and search these media types. Leave empty for all.',
+  },
+  {
     type: 'select',
     options: Object.entries(viewModeOptions).map((entry) => entry),
     name: 'defaultViewMode',
