@@ -34,6 +34,7 @@ export class MediaBrowserBrowser extends LitElement {
   @state() private playAllLoading = false;
   @state() private playAllWarning = '';
   @state() private mediaLoaded = false;
+  @state() private fromFavorites = false;
   @query('sonos-ha-media-player-browse') private mediaBrowser?: HaMediaPlayerBrowse;
 
   connectedCallback() {
@@ -59,6 +60,20 @@ export class MediaBrowserBrowser extends LitElement {
     } catch {
       this.navigateIds = [ROOT_NAV];
     }
+  }
+
+  navigateToFavorite(item: MediaPlayerItem) {
+    this.fromFavorites = true;
+    this.navigateIds = [
+      {
+        media_content_id: item.media_content_id,
+        media_content_type: item.media_content_type,
+        title: item.title,
+      },
+    ];
+    this.currentTitle = item.title || '';
+    this.saveCurrentState();
+    this.updateIsCurrentPathStart();
   }
 
   navigateToShortcut(shortcut: MediaBrowserShortcut) {
@@ -100,6 +115,10 @@ export class MediaBrowserBrowser extends LitElement {
 
   private goBack = () => {
     if (this.navigateIds.length <= 1) {
+      if (this.fromFavorites) {
+        this.fromFavorites = false;
+        this.goToFavorites();
+      }
       return;
     }
     this.navigateIds = this.navigateIds.slice(0, -1);
@@ -121,7 +140,7 @@ export class MediaBrowserBrowser extends LitElement {
           ? ''
           : html`<div class="header">
               ${
-                this.navigateIds.length > 1
+                this.navigateIds.length > 1 || this.fromFavorites
                   ? html`<sonos-icon-button .path=${mdiArrowLeft} @click=${this.goBack}></sonos-icon-button>`
                   : html`<div class="spacer"></div>`
               }
