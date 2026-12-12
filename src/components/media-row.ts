@@ -125,6 +125,7 @@ class MediaRow extends LitElement {
                   `
                 : renderFavoritesItem(this.item)
             }
+            ${this.providerLabel ? html`<span class="visually-hidden">, ${this.providerLabel}</span>` : nothing}
           </div>
         </ha-list-item-button>
         ${this.providerLabel ? html`<span class="provider-label">${this.providerLabel}</span>` : nothing}
@@ -380,6 +381,15 @@ class MediaRow extends LitElement {
 
         .drop-after {
           box-shadow: inset 0 -2px 0 var(--primary-color, #03a9f4);
+        }
+
+        .visually-hidden {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
         }
 
         .provider-label {

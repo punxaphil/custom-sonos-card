@@ -377,7 +377,7 @@ export class SearchResults extends LitElement {
         .grid-provider {
           font-size: calc(var(--sonos-font-size, 1rem) * 0.75);
           color: var(--secondary-text-color);
-          white-space: nowrap;
+          overflow-wrap: anywhere;
           margin-top: 2px;
         }
       `,
