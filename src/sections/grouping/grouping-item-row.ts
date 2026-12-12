@@ -85,7 +85,8 @@ class GroupingItemRow extends LitElement {
         font-weight: bold;
         font-style: italic;
       }
-      .item[disabled] .icon {
+      .item[disabled] .icon,
+      .item[disabled] .check-badge {
         color: var(--disabled-text-color);
       }
       .name-and-volume {
