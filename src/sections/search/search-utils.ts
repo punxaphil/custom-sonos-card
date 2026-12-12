@@ -19,15 +19,11 @@ export function getMediaTypeIcon(mediaType: MusicAssistantMediaType): string {
   return MEDIA_TYPE_ICONS[mediaType] ?? mdiMusic;
 }
 
+// Only providers whose readable name cannot be derived from the domain
+// need an entry here; everything else is title-cased automatically
+// (apple_music -> Apple Music), so new providers work without updates.
 const PROVIDER_LABELS: Record<string, string> = {
-  amazon_music: 'Amazon Music',
-  apple_music: 'Apple Music',
-  audible: 'Audible',
-  audiobookshelf: 'Audiobookshelf',
-  bandcamp: 'Bandcamp',
   bbc_sounds: 'BBC Sounds',
-  deezer: 'Deezer',
-  emby: 'Emby',
   filesystem: 'Files',
   filesystem_google_drive: 'Google Drive',
   filesystem_local: 'Files',
@@ -35,24 +31,15 @@ const PROVIDER_LABELS: Record<string, string> = {
   filesystem_onedrive: 'OneDrive',
   filesystem_smb: 'Files',
   ibroadcast: 'iBroadcast',
-  internet_archive: 'Internet Archive',
-  itunes_podcasts: 'Apple Podcasts',
-  jellyfin: 'Jellyfin',
-  library: 'Library',
   opensubsonic: 'OpenSubsonic',
-  plex: 'Plex',
   pocketcasts: 'Pocket Casts',
   podcastfeed: 'Podcast Feed',
-  qobuz: 'Qobuz',
   radiobrowser: 'Radio Browser',
   radioparadise: 'Radio Paradise',
   somafm: 'SomaFM',
   soundcloud: 'SoundCloud',
-  spotify: 'Spotify',
   sverigesradio: 'Sveriges Radio',
-  tidal: 'Tidal',
   tunein: 'TuneIn',
-  yandex_music: 'Yandex Music',
   yousee: 'YouSee Musik',
   ytmusic: 'YouTube Music',
 };
