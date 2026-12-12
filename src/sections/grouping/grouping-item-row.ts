@@ -17,6 +17,11 @@ class GroupingItemRow extends LitElement {
     return html`
       <div class="item" selected=${isSelected} modified=${isModified} disabled=${isDisabled} compact=${isCompact}>
         <ha-icon class="icon" selected=${isSelected} .icon="mdi:${item.icon}" @click=${this.handleToggle}></ha-icon>
+        ${
+          item.player.attributes.icon && store.config.grouping?.showCustomIcons !== false
+            ? html`<ha-icon class="icon custom" .icon=${item.player.attributes.icon} @click=${this.handleToggle}></ha-icon>`
+            : nothing
+        }
         <div class="name-and-volume">
           <span class="name">${item.name}</span>
           <sonos-volume
@@ -52,6 +57,11 @@ class GroupingItemRow extends LitElement {
       .icon {
         padding-right: 0.5rem;
         flex-shrink: 0;
+      }
+      .icon.custom {
+        color: var(--secondary-text-color);
+        cursor: pointer;
+        --mdc-icon-size: 48px;
       }
       .item[selected] .icon {
         color: var(--accent-color);

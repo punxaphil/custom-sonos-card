@@ -443,7 +443,11 @@ grouping:
   hideUngroupAllButtons: true # default is false. Hides the join all/unjoin all buttons in the grouping section.
   hideVolumes: true # default is false. Hides the volume sliders in the grouping section.
   skipApplyButton: true # default is false. Will skip the apply button when grouping.
+  showCustomIcons: false # default is true. Set to false to hide entity custom icons in the grouping section.
 ```
+
+If a player entity has a custom icon set in Home Assistant (Settings → Devices & services → entity → icon), that icon is shown next to the checkbox in the grouping section. Players without a custom icon only show the checkbox circle.
+
 
 ### Volumes Configuration
 
