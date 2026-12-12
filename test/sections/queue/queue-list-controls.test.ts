@@ -528,3 +528,52 @@ it('clears drag and auto-scroll state when disconnected', async () => {
   expect(internals.pointerDragging).toBe(false);
   expect(internals.autoScrollRaf).toBe(0);
 });
+
+it('shows no drag handles when there is no current queue item', async () => {
+  const ctx = await createDragList(['Played', 'Current', 'Next', 'Later'], -1);
+  // Without a current item (for example a radio source) a move cannot
+  // be planned, so no row gets a handle that would do nothing.
+  ctx.rows.forEach((row) => {
+    expect(row.shadowRoot!.querySelector('.drag-handle')).toBeNull();
+  });
+});
+
+it('ignores a second pointer during a drag', async () => {
+  const ctx = await createDragList(['Played', 'Current', 'Next', 'Later', 'Last'], 1);
+  const handle = ctx.rows[2].shadowRoot!.querySelector<HTMLElement>('.drag-handle')!;
+  handle.dispatchEvent(ctx.pointerEvent('pointerdown', 150));
+  await ctx.queue.updateComplete;
+  const other = (type: string, clientY: number) => new PointerEvent(type, { pointerId: 2, pointerType: 'touch', clientY, bubbles: true, composed: true });
+  // The second finger neither steers nor ends the first finger's drag.
+  ctx.list.dispatchEvent(other('pointermove', 250));
+  ctx.list.dispatchEvent(other('pointerup', 250));
+  await ctx.queue.updateComplete;
+  expect(ctx.action).not.toHaveBeenCalled();
+  ctx.list.dispatchEvent(ctx.pointerEvent('pointermove', 250));
+  await ctx.queue.updateComplete;
+  ctx.list.dispatchEvent(ctx.pointerEvent('pointerup', 250));
+  await ctx.queue.updateComplete;
+  expect(ctx.action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { type: 'move-to-position', payload: { fromIndex: 2, toIndex: 3 } } }));
+});
+
+it('keeps keyboard focus on the moved song after the operation settles', async () => {
+  const ctx = await createDragList(['Played', 'Current', 'Next', 'Later', 'Last'], 1);
+  const handle = (row: number) => ctx.rows[row].shadowRoot!.querySelector<HTMLElement>('.drag-handle')!;
+  handle(3).focus();
+  handle(3).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true, cancelable: true }));
+  expect(ctx.action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { type: 'move-to-position', payload: { fromIndex: 3, toIndex: 4 } } }));
+  // The parent runs the move, then shows the reconciled order with the
+  // controls enabled again. Rows are reused by position, so focus must
+  // be restored to the moved song's new row explicitly.
+  ctx.queue.operationRunning = true;
+  await ctx.queue.updateComplete;
+  const items = [...ctx.queue.displayItems];
+  [items[3], items[4]] = [items[4], items[3]];
+  ctx.queue.displayItems = items;
+  ctx.queue.operationRunning = false;
+  await ctx.queue.updateComplete;
+  const rows = [...ctx.queue.shadowRoot!.querySelectorAll<LitElement>('sonos-media-row')];
+  await Promise.all(rows.map((row) => row.updateComplete));
+  expect(ctx.queue.shadowRoot!.activeElement).toBe(rows[4]);
+  expect(rows[4].shadowRoot!.activeElement?.classList.contains('drag-handle')).toBe(true);
+});

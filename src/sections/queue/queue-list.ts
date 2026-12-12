@@ -1,4 +1,4 @@
-import { css, html, LitElement } from 'lit';
+import { css, html, LitElement, PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import type Store from '../../model/store';
 import type { MediaPlayerItem } from '../../types';
@@ -27,6 +27,8 @@ export class QueueList extends LitElement {
   @state() private pointerOffsetY = 0;
   @state() private dragStartScrollTop = 0;
   private suppressNextClick = false;
+  private activePointerId: number | null = null;
+  private pendingFocusIndex: number | null = null;
   private autoScrollRaf = 0;
   private autoScrollSpeed = 0;
   private autoScrollClientY: number | null = null;
@@ -40,6 +42,8 @@ export class QueueList extends LitElement {
     window.removeEventListener('keydown', this.onDragKeyDown);
     this.pointerDragging = false;
     this.pointerOffsetY = 0;
+    this.activePointerId = null;
+    this.pendingFocusIndex = null;
     this.suppressNextClick = false;
     this.clearDragState();
   }
@@ -88,7 +92,7 @@ export class QueueList extends LitElement {
                 .checked=${isChecked}
                 .twoLine=${twoLineItems}
                 .showItemControls=${showItemControls && !this.selectMode && !isSelected}
-                .showDragHandle=${showItemControls && !this.selectMode && afterCurrent}
+                .showDragHandle=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent}
                 .canPlayNext=${showItemControls && !this.selectMode && !isSelected}
                 .canDelete=${showDeleteButton && afterCurrent}
                 .canMoveUp=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && realIndex > this.selectedIndex + 1}
@@ -130,6 +134,7 @@ export class QueueList extends LitElement {
       return;
     }
     this.pointerDragging = true;
+    this.activePointerId = e.detail.pointerId;
     this.draggedIndex = realIndex;
     this.pointerStartY = e.detail.clientY;
     this.pointerOffsetY = 0;
@@ -147,6 +152,7 @@ export class QueueList extends LitElement {
     window.removeEventListener('keydown', this.onDragKeyDown);
     this.pointerDragging = false;
     this.pointerOffsetY = 0;
+    this.activePointerId = null;
     this.clearDragState();
     this.suppressNextClick = true;
     setTimeout(() => {
@@ -155,7 +161,9 @@ export class QueueList extends LitElement {
   };
 
   private onPointerMove(e: PointerEvent) {
-    if (!this.pointerDragging || this.draggedIndex === null) {
+    // Only the pointer that started the drag may steer it: a second
+    // finger touching the list must not hijack the drop target.
+    if (!this.pointerDragging || this.draggedIndex === null || e.pointerId !== this.activePointerId) {
       return;
     }
     this.pointerOffsetY = this.dragOffsetForY(e.clientY);
@@ -247,10 +255,11 @@ export class QueueList extends LitElement {
     return lastRealIndex !== null ? { index: lastRealIndex, position: 'after' } : null;
   }
 
-  private onPointerUp() {
-    if (!this.pointerDragging) {
+  private onPointerUp(e: PointerEvent) {
+    if (!this.pointerDragging || e.pointerId !== this.activePointerId) {
       return;
     }
+    this.activePointerId = null;
     window.removeEventListener('keydown', this.onDragKeyDown);
     const moved = Math.abs(this.pointerOffsetY) > 8;
     if (moved && this.dropIndex !== null && this.dropPosition) {
@@ -268,10 +277,14 @@ export class QueueList extends LitElement {
     }
   }
 
-  private onPointerCancel() {
+  private onPointerCancel(e: PointerEvent) {
+    if (e.pointerId !== this.activePointerId) {
+      return;
+    }
     window.removeEventListener('keydown', this.onDragKeyDown);
     this.pointerDragging = false;
     this.pointerOffsetY = 0;
+    this.activePointerId = null;
     this.clearDragState();
   }
 
@@ -284,7 +297,31 @@ export class QueueList extends LitElement {
     if (toIndex <= this.selectedIndex || toIndex > lastShownIndex) {
       return;
     }
+    // Rows are reused by position, so without this the focused handle
+    // would end up on the song that took the moved song's place, and a
+    // second arrow press would move that song back. Restore focus to
+    // the moved song's handle when the operation settles.
+    this.pendingFocusIndex = toIndex;
     this.dispatchAction({ type: 'move-to-position', payload: { fromIndex: realIndex, toIndex } });
+  }
+
+  protected updated(changed: PropertyValues): void {
+    if (this.pendingFocusIndex === null || this.operationRunning) {
+      return;
+    }
+    if (!changed.has('operationRunning') && !changed.has('displayItems')) {
+      return;
+    }
+    const realIndex = this.pendingFocusIndex;
+    this.pendingFocusIndex = null;
+    // Only restore focus if it is still on a row in this list; if the
+    // user moved focus elsewhere during the operation, leave it there.
+    if (!(this.shadowRoot?.activeElement instanceof HTMLElement) || this.shadowRoot.activeElement.tagName !== 'SONOS-MEDIA-ROW') {
+      return;
+    }
+    const displayIndex = this.shownIndices.length > 0 ? this.shownIndices.indexOf(realIndex) : realIndex;
+    const row = this.shadowRoot.querySelectorAll('sonos-media-row')[displayIndex];
+    row?.shadowRoot?.querySelector<HTMLElement>('.drag-handle')?.focus();
   }
 
   private onDrop(targetIndex: number, position: 'before' | 'after') {

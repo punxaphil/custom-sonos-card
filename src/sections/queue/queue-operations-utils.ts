@@ -15,7 +15,16 @@ function resetOperationState(ctrl: QueueController): void {
 async function refreshAfterOperation(ctrl: QueueController, scrollToPlaying = false): Promise<void> {
   ctrl.exitSelectMode();
   await delay(QUEUE_REFRESH_DELAY_MS);
-  await ctrl.fetchQueue(true);
+  // Controls stay disabled until an authoritative refresh succeeds:
+  // re-enabling on the optimistic order after a failed or partial move
+  // would let the next edit act on wrong indices. The cap keeps a dead
+  // connection from bricking the card until reload.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (await ctrl.fetchQueue(true)) {
+      break;
+    }
+    await delay(1000);
+  }
   if (scrollToPlaying) {
     await ctrl.scrollToCurrentlyPlaying();
   }

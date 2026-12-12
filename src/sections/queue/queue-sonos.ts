@@ -65,11 +65,15 @@ export class QueueSonos extends LitElement {
     }
   }
 
-  private async fetchQueue(forceApply = false) {
-    const generation = ++this.fetchGeneration;
+  // Returns false only when the queue read itself failed, so callers
+  // that must not re-enable editing on a stale order can retry. A fetch
+  // skipped while paused, or superseded by a newer one, is not a
+  // failure: the reconciliation fetch owns applying the server order.
+  private async fetchQueue(forceApply = false): Promise<boolean> {
     if (this.queueUpdatesPaused && !forceApply) {
-      return;
+      return true;
     }
+    const generation = ++this.fetchGeneration;
     try {
       const queue = await this.store.hassService.getQueue(this.store.activePlayer);
       // Discard fetches that started before a move paused updates, and any
@@ -77,20 +81,36 @@ export class QueueSonos extends LitElement {
       // server order unconditionally: identical titles must not make a
       // different order look unchanged.
       if (generation !== this.fetchGeneration || (this.queueUpdatesPaused && !forceApply)) {
-        return;
+        return true;
       }
       this.lastQueueHash = queue.map((item) => item.title).join('|');
       if (forceApply || this.lastQueueHash !== this.queueItems.map((item) => item.title).join('|')) {
         this.queueItems = queue;
       }
+      return true;
     } catch (e) {
       if (generation !== this.fetchGeneration) {
-        return;
+        return true;
       }
       console.warn('Error getting queue', e);
+      return false;
+    } finally {
+      if (generation === this.fetchGeneration) {
+        this.loading = false;
+      }
     }
-    if (generation === this.fetchGeneration) {
-      this.loading = false;
+  }
+
+  // After a move, controls stay disabled until an authoritative refresh
+  // succeeds: re-enabling on the optimistic order after a failed or
+  // partial move would let the next edit act on wrong indices. The cap
+  // keeps a dead connection from bricking the card until reload.
+  private async fetchQueueWithRetry(): Promise<void> {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      if (await this.fetchQueue(true)) {
+        return;
+      }
+      await delay(1000);
     }
   }
 
@@ -228,7 +248,7 @@ export class QueueSonos extends LitElement {
       // and settling. Deliberately no scrolling here: the list stays
       // exactly where the user left it after the drag.
       try {
-        await this.fetchQueue(true);
+        await this.fetchQueueWithRetry();
         // Only once the rows have rendered the reconciled order may the
         // optimistic override and the scroll suppression go away, so the
         // row that became selected does not scroll the list.

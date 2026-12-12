@@ -57,6 +57,28 @@ describe('queue updates pause during a drag-and-drop move', () => {
     expect(titles(section)).toEqual(['X', 'Y']);
   });
 
+  it('a fetch skipped while paused does not discard the reconciliation fetch', async () => {
+    const section = createSection();
+    const getQueue = vi.fn(async () => ['A', 'B', 'C'].map(item));
+    section.store = {
+      hassService: { getQueue },
+      activePlayer: { id: 'media_player.kok' },
+      config: { type: 'custom:sonos-card' },
+    } as unknown as Store;
+    await section.fetchQueue();
+    expect(titles(section)).toEqual(['A', 'B', 'C']);
+
+    section.queueUpdatesPaused = true;
+    let release!: (items: MediaPlayerItem[]) => void;
+    getQueue.mockImplementationOnce(() => new Promise<MediaPlayerItem[]>((resolve) => (release = resolve)));
+    const reconciliation = section.fetchQueue(true);
+    // A store-change fetch arrives while paused, during reconciliation.
+    await section.fetchQueue();
+    release(['C', 'B', 'A'].map(item));
+    await reconciliation;
+    expect(titles(section)).toEqual(['C', 'B', 'A']);
+  });
+
   it('pauses updates while the move runs and fetches once when it settles', async () => {
     const section = createSection();
     const getQueue = vi.fn(async () => ['P1', 'P2', 'C', 'A', 'B'].map(item));

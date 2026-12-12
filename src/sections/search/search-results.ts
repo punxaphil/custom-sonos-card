@@ -185,7 +185,12 @@ export class SearchResults extends LitElement {
     }
     this.cancelOperation = false;
     const callbacks = {
-      setProgress: (p: OperationProgress | null) => (this.operationProgress = p),
+      setProgress: (p: OperationProgress | null) => {
+        this.operationProgress = p;
+        // The section binds this to the header, whose select-mode and
+        // selection controls must stay disabled during a batch.
+        this.dispatchEvent(customEvent('operation-progress-change', p));
+      },
       shouldCancel: () => this.cancelOperation,
       onComplete: () => {
         this.selectedIndices = clearSelection();

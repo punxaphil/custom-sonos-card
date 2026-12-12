@@ -76,32 +76,39 @@ export class QueueController implements ReactiveController {
     row?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  async fetchQueue(forceRefresh = false): Promise<void> {
-    const generation = ++this.fetchGeneration;
+  // Returns false only when the queue read itself failed, so callers
+  // that must not re-enable editing on a stale order can retry. A fetch
+  // skipped while paused, or superseded by a newer one, is not a
+  // failure: the reconciliation fetch owns applying the server order.
+  async fetchQueue(forceRefresh = false): Promise<boolean> {
     if (this.queueUpdatesPaused && !forceRefresh) {
-      return;
+      return true;
     }
+    const generation = ++this.fetchGeneration;
+    let success = true;
     try {
       const result = await fetchQueueData(this.store, this.store.activePlayer, forceRefresh, this.lastQueueHash);
       // A fetch that started before a move paused queue updates (or before
       // a newer fetch) must not replace the optimistic/reconciled order.
       if (generation !== this.fetchGeneration || (this.queueUpdatesPaused && !forceRefresh)) {
-        return;
+        return true;
       }
       this.applyFetchResult(result);
     } catch (error) {
       if (generation !== this.fetchGeneration) {
-        return;
+        return true;
       }
+      success = false;
       this.handleFetchError(error as Error);
     }
     if (generation !== this.fetchGeneration) {
-      return;
+      return true;
     }
     if (this.loading) {
       this.loading = false;
     }
     this.host.requestUpdate();
+    return success;
   }
 
   exitSelectMode(): void {

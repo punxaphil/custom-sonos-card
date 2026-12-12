@@ -36,18 +36,26 @@ describe('moveQueueItemToPosition (Sonos)', () => {
     expect(removeFromQueue).toHaveBeenCalledExactlyOnceWith(player, 0, undefined);
   });
 
-  it('moves a played item further down with one enqueue and one remove per step', async () => {
+  it('moves a played item to the end with one append and one remove', async () => {
     const items = ['P1', 'P2', 'C', 'A', 'B'].map(item);
     await service.moveQueueItemToPosition(player, items, 0, 4, 2);
 
-    expect(callMediaService).toHaveBeenCalledTimes(3);
-    expect(callMediaService.mock.calls.map((c) => c[1].media_content_id)).toEqual(['spotify:track:P1', 'spotify:track:B', 'spotify:track:A']);
-    expect(removeFromQueue).toHaveBeenCalledTimes(3);
-    expect(removeFromQueue.mock.calls.map((c) => c[1])).toEqual([0, 5, 5]);
+    // End drops append a copy and remove the original instead of
+    // rebuilding the upcoming prefix step by step.
+    expect(callMediaService).toHaveBeenCalledExactlyOnceWith('play_media', expect.objectContaining({ media_content_id: 'spotify:track:P1', enqueue: 'add' }));
+    expect(removeFromQueue).toHaveBeenCalledExactlyOnceWith(player, 0, undefined);
+  });
+
+  it('moves an upcoming item to the end of a long queue with one append and one remove', async () => {
+    const items = Array.from({ length: 100 }, (_, i) => item(`T${i}`));
+    await service.moveQueueItemToPosition(player, items, 50, 99, 0);
+
+    expect(callMediaService).toHaveBeenCalledExactlyOnceWith('play_media', expect.objectContaining({ media_content_id: 'spotify:track:T50', enqueue: 'add' }));
+    expect(removeFromQueue).toHaveBeenCalledExactlyOnceWith(player, 50, undefined);
   });
 
   it('moves an upcoming item down by moving the anchor after the current track', async () => {
-    const items = ['P1', 'P2', 'C', 'A', 'B'].map(item);
+    const items = ['P1', 'P2', 'C', 'A', 'B', 'D'].map(item);
     await service.moveQueueItemToPosition(player, items, 3, 4, 2);
 
     // Moving A down one swaps it with B, which is done by moving B after
@@ -59,7 +67,7 @@ describe('moveQueueItemToPosition (Sonos)', () => {
   it('stops between steps when cancelled', async () => {
     const items = ['P1', 'P2', 'C', 'A', 'B'].map(item);
     let checks = 0;
-    await service.moveQueueItemToPosition(player, items, 0, 4, 2, () => ++checks > 1);
+    await service.moveQueueItemToPosition(player, items, 0, 3, 2, () => ++checks > 1);
     expect(callMediaService).toHaveBeenCalledTimes(1);
     expect(removeFromQueue).toHaveBeenCalledTimes(1);
   });

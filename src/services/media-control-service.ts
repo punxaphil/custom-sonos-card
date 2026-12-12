@@ -252,6 +252,14 @@ export default class MediaControlService {
     currentIndex: number,
     shouldCancel?: () => boolean,
   ) {
+    // Dropping at the very end would otherwise rebuild the whole
+    // upcoming prefix one move-after-current step at a time — hundreds
+    // of sequential enqueue/remove calls in a long queue. Appending a
+    // copy at the end and removing the original does it in two calls.
+    if (toIndex === items.length - 1 && fromIndex < toIndex) {
+      await this.moveQueueItemsToEnd(mediaPlayer, items, [fromIndex], undefined, shouldCancel);
+      return;
+    }
     const steps = planMoveToPositionSteps(items, fromIndex, toIndex, currentIndex);
     if (steps.length === 0) {
       return;
