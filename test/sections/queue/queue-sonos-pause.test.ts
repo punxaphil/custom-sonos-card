@@ -20,7 +20,9 @@ type QueueSonosTestApi = {
   queueUpdatesPaused: boolean;
   optimisticSelectedIndex: number | null;
   suppressRowScroll: boolean;
-  fetchQueue(): Promise<void>;
+  fetchQueue(forceApply?: boolean): Promise<void>;
+  operationProgress: unknown;
+  handleDeleteItem(index: number): Promise<void>;
   handleMoveToPosition(fromIndex: number, toIndex: number): Promise<void>;
 };
 
@@ -92,5 +94,62 @@ describe('queue updates pause during a drag-and-drop move', () => {
     expect(titles(section)).toEqual(['P2', 'C', 'P1', 'A', 'B']);
     expect(section.optimisticSelectedIndex).toBeNull();
     expect(section.suppressRowScroll).toBe(false);
+  });
+
+  it('discards a fetch that started before updates were paused', async () => {
+    const section = createSection();
+    const getQueue = vi.fn(async () => ['A', 'B', 'C'].map(item));
+    section.store = {
+      hassService: { getQueue },
+      activePlayer: { id: 'media_player.kok' },
+      config: { type: 'custom:sonos-card' },
+    } as unknown as Store;
+    await section.fetchQueue();
+    let release!: (items: MediaPlayerItem[]) => void;
+    getQueue.mockImplementationOnce(() => new Promise<MediaPlayerItem[]>((resolve) => (release = resolve)));
+    const staleFetch = section.fetchQueue();
+    section.queueUpdatesPaused = true;
+    release(['X', 'Y'].map(item));
+    await staleFetch;
+    expect(titles(section)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('applies a reconciliation fetch even when titles are identical', async () => {
+    const section = createSection();
+    const first = { title: 'Same', media_content_id: 'one', media_content_type: 'music' };
+    const second = { title: 'Same', media_content_id: 'two', media_content_type: 'music' };
+    const getQueue = vi.fn(async () => [first, second]);
+    section.store = {
+      hassService: { getQueue },
+      activePlayer: { id: 'media_player.kok' },
+      config: { type: 'custom:sonos-card' },
+    } as unknown as Store;
+    await section.fetchQueue();
+    section.queueUpdatesPaused = true;
+    getQueue.mockResolvedValue([second, first]);
+    await section.fetchQueue(true);
+    expect(section.queueItems.map((i) => i.media_content_id)).toEqual(['two', 'one']);
+  });
+
+  it('keeps delete controls disabled until the refresh finishes', async () => {
+    const section = createSection();
+    const getQueue = vi.fn(async () => ['A', 'B'].map(item));
+    const deleteQueueItem = vi.fn(async () => undefined);
+    section.store = {
+      hassService: { getQueue },
+      mediaControlService: { deleteQueueItem },
+      activePlayer: { id: 'media_player.kok' },
+      config: { type: 'custom:sonos-card' },
+    } as unknown as Store;
+    await section.fetchQueue();
+    let release!: (items: MediaPlayerItem[]) => void;
+    getQueue.mockImplementationOnce(() => new Promise<MediaPlayerItem[]>((resolve) => (release = resolve)));
+    const deletion = section.handleDeleteItem(1);
+    await vi.waitFor(() => expect(getQueue).toHaveBeenCalledTimes(2));
+    expect(section.operationProgress).not.toBeNull();
+    release(['A'].map(item));
+    await deletion;
+    expect(section.operationProgress).toBeNull();
+    expect(titles(section)).toEqual(['A']);
   });
 });

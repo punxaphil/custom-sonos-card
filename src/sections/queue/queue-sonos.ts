@@ -27,6 +27,7 @@ export class QueueSonos extends LitElement {
   @state() private operationProgress: OperationProgress | null = null;
   @state() private cancelOperation = false;
   private lastQueueHash = '';
+  private fetchGeneration = 0;
   // While a drag-and-drop move runs, Sonos pushes state updates that would
   // otherwise re-render the list with intermediate queue orders, making the
   // rows jump around. Queue updates stay paused until the move has finished
@@ -63,21 +64,33 @@ export class QueueSonos extends LitElement {
     }
   }
 
-  private async fetchQueue() {
-    if (this.queueUpdatesPaused) {
+  private async fetchQueue(forceApply = false) {
+    const generation = ++this.fetchGeneration;
+    if (this.queueUpdatesPaused && !forceApply) {
       return;
     }
     try {
       const queue = await this.store.hassService.getQueue(this.store.activePlayer);
-      const hash = queue.map((item) => item.title).join('|');
-      if (hash !== this.lastQueueHash) {
-        this.lastQueueHash = hash;
+      // Discard fetches that started before a move paused updates, and any
+      // fetch superseded by a newer one. Reconciliation fetches apply the
+      // server order unconditionally: identical titles must not make a
+      // different order look unchanged.
+      if (generation !== this.fetchGeneration || (this.queueUpdatesPaused && !forceApply)) {
+        return;
+      }
+      this.lastQueueHash = queue.map((item) => item.title).join('|');
+      if (forceApply || this.lastQueueHash !== this.queueItems.map((item) => item.title).join('|')) {
         this.queueItems = queue;
       }
     } catch (e) {
+      if (generation !== this.fetchGeneration) {
+        return;
+      }
       console.warn('Error getting queue', e);
     }
-    this.loading = false;
+    if (generation === this.fetchGeneration) {
+      this.loading = false;
+    }
   }
 
   render() {
@@ -126,6 +139,9 @@ export class QueueSonos extends LitElement {
     if (a.type === 'match') {
       this.searchHighlightIndex = a.payload.index;
     } else if (a.type === 'select-all') {
+      if (this.operationProgress !== null) {
+        return;
+      }
       this.selectedIndices = new Set([...this.selectedIndices, ...a.payload.indices]);
     } else if (a.type === 'expanded') {
       this.searchExpanded = a.payload.expanded;
@@ -136,6 +152,9 @@ export class QueueSonos extends LitElement {
   };
 
   private onHeaderAction = (e: CustomEvent<QueueHeaderAction>) => {
+    if (this.operationProgress !== null) {
+      return;
+    }
     const handlers: Record<string, () => void | Promise<void>> = {
       'toggle-select-mode': this.toggleSelectMode,
       'invert-selection': this.invertSelection,
@@ -148,6 +167,9 @@ export class QueueSonos extends LitElement {
   };
 
   private onListAction = (e: CustomEvent<QueueListAction>) => {
+    if (this.operationProgress !== null) {
+      return;
+    }
     const a = e.detail;
     if (a.type === 'item-click') {
       this.onItemClick(a.payload.displayIndex);
@@ -163,6 +185,10 @@ export class QueueSonos extends LitElement {
   };
 
   private async handleMoveToPosition(fromIndex: number, toIndex: number) {
+    if (this.operationProgress !== null) {
+      return;
+    }
+    this.cancelOperation = false;
     // Optimistic update: the moved item appears at the drop position at
     // once, instead of only after the Sonos move has run and the queue
     // has been read back. The service gets the pre-move items and index,
@@ -182,7 +208,14 @@ export class QueueSonos extends LitElement {
     this.queueUpdatesPaused = true;
     this.operationProgress = { current: 0, total: 1, label: 'Moving' };
     try {
-      await this.store.mediaControlService.moveQueueItemToPosition(this.store.activePlayer, itemsBeforeMove, fromIndex, toIndex, currentIndex);
+      await this.store.mediaControlService.moveQueueItemToPosition(
+        this.store.activePlayer,
+        itemsBeforeMove,
+        fromIndex,
+        toIndex,
+        currentIndex,
+        () => this.cancelOperation,
+      );
       // Let the Sonos queue settle before reading it back, so the list
       // updates once to the final order instead of jumping through
       // intermediate states.
@@ -190,38 +223,54 @@ export class QueueSonos extends LitElement {
     } catch (e) {
       console.warn('Error moving queue item', e);
     } finally {
-      this.operationProgress = null;
-      this.queueUpdatesPaused = false;
+      // Keep controls disabled and updates paused through reconciliation
+      // and settling. Deliberately no scrolling here: the list stays
+      // exactly where the user left it after the drag.
+      try {
+        await this.fetchQueue(true);
+        // Only once the rows have rendered the reconciled order may the
+        // optimistic override and the scroll suppression go away, so the
+        // row that became selected does not scroll the list.
+        await this.updateComplete;
+        const list = this.shadowRoot?.querySelector<QueueList>('sonos-queue-list');
+        await list?.updateComplete;
+        await new Promise((r) => requestAnimationFrame(r));
+      } finally {
+        this.optimisticSelectedIndex = null;
+        this.suppressRowScroll = false;
+        this.queueUpdatesPaused = false;
+        this.operationProgress = null;
+        this.cancelOperation = false;
+      }
     }
-    // Deliberately no scrolling here: the list stays exactly where the
-    // user left it after the drag.
-    await this.fetchQueue();
-    // Only once the rows have rendered the reconciled order may the
-    // optimistic override and the scroll suppression go away, so the row
-    // that became selected does not scroll the list.
-    await this.updateComplete;
-    const list = this.shadowRoot?.querySelector<QueueList>('sonos-queue-list');
-    await list?.updateComplete;
-    await new Promise((r) => requestAnimationFrame(r));
-    this.optimisticSelectedIndex = null;
-    this.suppressRowScroll = false;
   }
 
   private async handleDeleteItem(index: number) {
+    if (this.operationProgress !== null) {
+      return;
+    }
+    this.cancelOperation = false;
     this.operationProgress = { current: 0, total: 1, label: 'Deleting' };
     try {
       const item = this.queueItems[index];
       await this.store.mediaControlService.deleteQueueItem(this.store.activePlayer, index, item?.queueItemId);
     } finally {
-      this.operationProgress = null;
+      try {
+        await this.fetchQueue(true);
+      } finally {
+        this.operationProgress = null;
+        this.cancelOperation = false;
+      }
     }
-    await this.fetchQueue();
   }
 
   private progressSetter = (p: OperationProgress | null) => (this.operationProgress = p);
   private cancelChecker = () => this.cancelOperation;
 
   private async handleQueueItem(index: number) {
+    if (this.operationProgress !== null) {
+      return;
+    }
     this.cancelOperation = false;
     await queueAfterCurrent(this.store, this.store.activePlayer, this.queueItems, index, this.progressSetter, this.cancelChecker, () =>
       this.refetchAndScroll(),
@@ -232,6 +281,9 @@ export class QueueSonos extends LitElement {
   private handlePlaySelected = () => this.runBatchOp(playSelected, () => this.exitAndRefetch());
   private handleDeleteSelected = () => this.runBatchOp(deleteSelected, () => this.exitAndRefetch());
   private async runBatchOp(fn: typeof queueSelectedAfterCurrent, onDone: () => Promise<void>) {
+    if (this.operationProgress !== null) {
+      return;
+    }
     this.cancelOperation = false;
     await fn(this.store, this.store.activePlayer, this.queueItems, this.selectedIndices, this.progressSetter, this.cancelChecker, onDone);
   }
@@ -251,7 +303,7 @@ export class QueueSonos extends LitElement {
     await this.refetchAndScroll();
   }
   private async onItemClick(displayIndex: number) {
-    if (this.selectMode) {
+    if (this.operationProgress !== null || this.selectMode) {
       return;
     }
     const realIndex = this.showOnlyMatches && this.shownIndices.length > 0 ? this.shownIndices[displayIndex] : displayIndex;
@@ -260,11 +312,14 @@ export class QueueSonos extends LitElement {
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && this.selectMode) {
+    if (this.operationProgress === null && e.key === 'Escape' && this.selectMode) {
       this.exitSelectMode();
     }
   };
   private toggleSelectMode = () => {
+    if (this.operationProgress !== null) {
+      return;
+    }
     this.selectMode = !this.selectMode;
     this.selectedIndices = clearSelection();
   };
@@ -273,13 +328,29 @@ export class QueueSonos extends LitElement {
     this.selectedIndices = clearSelection();
   }
   private invertSelection = () => {
+    if (this.operationProgress !== null) {
+      return;
+    }
     this.selectedIndices = invertSelection(this.selectedIndices, this.queueItems.length);
   };
 
   private clearQueue = async () => {
-    await this.store.hassService.clearQueue(this.store.activePlayer);
-    this.exitSelectMode();
-    await this.fetchQueue();
+    if (this.operationProgress !== null) {
+      return;
+    }
+    this.cancelOperation = false;
+    this.operationProgress = { current: 0, total: 1, label: 'Deleting' };
+    try {
+      await this.store.hassService.clearQueue(this.store.activePlayer);
+      this.exitSelectMode();
+    } finally {
+      try {
+        await this.fetchQueue(true);
+      } finally {
+        this.operationProgress = null;
+        this.cancelOperation = false;
+      }
+    }
   };
 
   static get styles() {

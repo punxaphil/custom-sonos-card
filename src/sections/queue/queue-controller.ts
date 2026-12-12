@@ -34,6 +34,7 @@ export class QueueController implements ReactiveController {
   playMenuItemIndex: number | null = null;
   lastQueueHash = '';
   private fetchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private fetchGeneration = 0;
   private lastActivePlayerId: string | null = null;
   private lastStoreRef: Store | null = null;
 
@@ -75,13 +76,26 @@ export class QueueController implements ReactiveController {
   }
 
   async fetchQueue(forceRefresh = false): Promise<void> {
+    const generation = ++this.fetchGeneration;
     if (this.queueUpdatesPaused && !forceRefresh) {
       return;
     }
     try {
-      this.applyFetchResult(await fetchQueueData(this.store, this.store.activePlayer, forceRefresh, this.lastQueueHash));
+      const result = await fetchQueueData(this.store, this.store.activePlayer, forceRefresh, this.lastQueueHash);
+      // A fetch that started before a move paused queue updates (or before
+      // a newer fetch) must not replace the optimistic/reconciled order.
+      if (generation !== this.fetchGeneration || (this.queueUpdatesPaused && !forceRefresh)) {
+        return;
+      }
+      this.applyFetchResult(result);
     } catch (error) {
+      if (generation !== this.fetchGeneration) {
+        return;
+      }
       this.handleFetchError(error as Error);
+    }
+    if (generation !== this.fetchGeneration) {
+      return;
     }
     if (this.loading) {
       this.loading = false;
@@ -159,8 +173,10 @@ export class QueueController implements ReactiveController {
   }
 
   hostDisconnected(): void {
+    this.fetchGeneration++;
     if (this.fetchDebounceTimer) {
       clearTimeout(this.fetchDebounceTimer);
+      this.fetchDebounceTimer = null;
     }
   }
 

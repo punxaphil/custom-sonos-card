@@ -16,7 +16,12 @@ export class SelectionActions extends LitElement {
     return html`
       ${
         this.showInvert
-          ? html`<sonos-icon-button .path=${mdiSelectInverse} @click=${this.invertSelection} title="Invert selection"></sonos-icon-button>`
+          ? html`<sonos-icon-button
+              .path=${mdiSelectInverse}
+              ?disabled=${this.disabled}
+              @click=${this.invertSelection}
+              title="Invert selection"
+            ></sonos-icon-button>`
           : nothing
       }
       <sonos-play-menu
@@ -29,10 +34,16 @@ export class SelectionActions extends LitElement {
   }
 
   private invertSelection() {
+    if (this.disabled) {
+      return;
+    }
     this.dispatchEvent(customEvent('invert-selection'));
   }
 
   private onPlayMenuAction(e: CustomEvent<PlayMenuAction>) {
+    if (this.disabled) {
+      return;
+    }
     const action = e.detail;
     switch (action.enqueue) {
       case 'replace':

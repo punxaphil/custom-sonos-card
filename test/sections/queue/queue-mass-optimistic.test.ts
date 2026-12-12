@@ -5,7 +5,14 @@ import type Store from '../../../src/model/store';
 import type { MediaPlayer } from '../../../src/model/media-player';
 import type { MediaPlayerItem } from '../../../src/types';
 
-type MoveQueueItemToPosition = (mediaPlayer: MediaPlayer, items: MediaPlayerItem[], fromIndex: number, toIndex: number, currentIndex: number) => Promise<void>;
+type MoveQueueItemToPosition = (
+  mediaPlayer: MediaPlayer,
+  items: MediaPlayerItem[],
+  fromIndex: number,
+  toIndex: number,
+  currentIndex: number,
+  shouldCancel?: () => boolean,
+) => Promise<void>;
 
 function item(title: string): MediaPlayerItem {
   return { title, media_content_id: title, media_content_type: 'music', queueItemId: `id-${title}` };
@@ -59,7 +66,8 @@ describe('optimistic drag-and-drop update (Music Assistant)', () => {
     // The service still gets the pre-move items and indices.
     expect(moveQueueItemToPosition).toHaveBeenCalledTimes(1);
     expect(moveQueueItemToPosition.mock.calls[0][1]).toEqual(['P1', 'P2', 'C', 'A', 'B'].map(item));
-    expect(moveQueueItemToPosition.mock.calls[0].slice(2)).toEqual([0, 2, 2]);
+    expect(moveQueueItemToPosition.mock.calls[0].slice(2, 5)).toEqual([0, 2, 2]);
+    expect(typeof moveQueueItemToPosition.mock.calls[0][5]).toBe('function');
 
     // A store-change fetch mid-move must not clobber the optimistic order.
     getQueue.mockResolvedValue(['X', 'Y'].map(item));
@@ -88,5 +96,17 @@ describe('optimistic drag-and-drop update (Music Assistant)', () => {
     expect(ctrl.optimisticSelectedIndex).toBeNull();
     expect(ctrl.suppressRowScroll).toBe(false);
     expect(ctrl.queueUpdatesPaused).toBe(false);
+  });
+
+  it('discards a fetch that started before updates were paused', async () => {
+    const moveQueueItemToPosition = vi.fn<MoveQueueItemToPosition>(async () => undefined);
+    const { ctrl, getQueue } = setupController(moveQueueItemToPosition);
+    let release!: (items: MediaPlayerItem[]) => void;
+    getQueue.mockImplementationOnce(() => new Promise<MediaPlayerItem[]>((resolve) => (release = resolve)));
+    const staleFetch = ctrl.fetchQueue();
+    ctrl.queueUpdatesPaused = true;
+    release(['X', 'Y'].map(item));
+    await staleFetch;
+    expect(titles(ctrl)).toEqual(['P1', 'P2', 'C', 'A', 'B']);
   });
 });

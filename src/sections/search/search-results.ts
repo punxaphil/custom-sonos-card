@@ -34,6 +34,10 @@ export class SearchResults extends LitElement {
   @state() private operationProgress: OperationProgress | null = null;
   @state() private cancelOperation = false;
 
+  private get operationRunning(): boolean {
+    return this.operationProgress !== null;
+  }
+
   render() {
     const hasContent = !this.loading && !this.error && this.results.length > 0;
     const autoSearchMinChars = this.store.config.search?.autoSearchMinChars ?? 2;
@@ -89,6 +93,7 @@ export class SearchResults extends LitElement {
                   .favoriteLoading=${this.favoriteLoadingIndices.has(index)}
                   .isInLibrary=${item.inLibrary ?? null}
                   .libraryLoading=${this.libraryLoadingIndices.has(index)}
+                  .controlsDisabled=${this.operationRunning}
                   @checkbox-change=${(e: CustomEvent) => this.onCheckboxChange(index, e.detail.checked)}
                   @favorite-toggle=${() => this.toggleItemState(index, 'favorite')}
                   @library-toggle=${() => this.toggleItemState(index, 'library')}
@@ -113,12 +118,17 @@ export class SearchResults extends LitElement {
             (item, index) => {
               const selected = this.selectedIndices.has(index);
               return html`
-                <div class="grid-tile ${selected ? 'selected' : ''}" @click=${() => this.onItemClick(index)}>
+                <div
+                  class="grid-tile ${selected ? 'selected' : ''} ${this.operationRunning ? 'disabled' : ''}"
+                  aria-disabled=${this.operationRunning}
+                  @click=${() => this.onItemClick(index)}
+                >
                   ${
                     this.selectMode
                       ? html`<ha-checkbox
                           class="grid-checkbox"
                           .checked=${selected}
+                          ?disabled=${this.operationRunning}
                           @change=${(e: Event) => this.onCheckboxChange(index, (e.target as HTMLInputElement).checked)}
                           @click=${(e: Event) => e.stopPropagation()}
                         ></ha-checkbox>`
@@ -151,6 +161,9 @@ export class SearchResults extends LitElement {
   }
 
   handleInvertSelection() {
+    if (this.operationRunning) {
+      return;
+    }
     this.selectedIndices = invertSelection(this.selectedIndices, this.results.length);
     this.dispatchEvent(customEvent('has-selection-change', this.hasSelection));
   }
@@ -161,6 +174,9 @@ export class SearchResults extends LitElement {
   }
 
   async executeSelectionAction(detail: { enqueue?: EnqueueMode; radioMode?: boolean }) {
+    if (this.operationRunning) {
+      return;
+    }
     const enqueue: EnqueueMode = detail.enqueue ?? 'play';
     const radioMode = detail.radioMode ?? false;
     const items = getSelectedItems(this.results, this.selectedIndices);
@@ -186,6 +202,9 @@ export class SearchResults extends LitElement {
   }
 
   private onItemClick(index: number) {
+    if (this.operationRunning) {
+      return;
+    }
     const item = this.results[index];
     if (!item) {
       return;
@@ -203,6 +222,9 @@ export class SearchResults extends LitElement {
   }
 
   private async handleItemPlayAction(e: CustomEvent<PlayMenuAction>) {
+    if (this.operationRunning) {
+      return;
+    }
     const item = this.results[this.playMenuItemIndex!];
     if (!item) {
       return;
@@ -213,12 +235,15 @@ export class SearchResults extends LitElement {
   }
 
   private onCheckboxChange(index: number, checked: boolean) {
+    if (this.operationRunning) {
+      return;
+    }
     this.selectedIndices = updateSelection(this.selectedIndices, index, checked);
     this.dispatchEvent(customEvent('has-selection-change', this.selectedIndices.size > 0));
   }
 
   private async toggleItemState(index: number, kind: 'favorite' | 'library') {
-    if (!this.massQueueConfigEntryId || !this.results[index]) {
+    if (this.operationRunning || !this.massQueueConfigEntryId || !this.results[index]) {
       return;
     }
     const item = this.results[index];
@@ -276,8 +301,12 @@ export class SearchResults extends LitElement {
           overflow: hidden;
           min-width: 0;
         }
-        .grid-tile:hover {
+        .grid-tile:hover:not(.disabled) {
           outline: 2px solid var(--divider-color, rgba(255, 255, 255, 0.2));
+        }
+        .grid-tile.disabled {
+          cursor: default;
+          opacity: 0.55;
         }
         .grid-tile.selected {
           outline: 2px solid var(--primary-color);

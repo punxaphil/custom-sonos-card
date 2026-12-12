@@ -46,9 +46,15 @@ export class QueueHeader extends LitElement {
               @click=${() => this.dispatchAction({ type: 'delete-selected' })}
               title="Delete selected"
               ?hidden=${!this.hasSelection}
+              ?disabled=${this.operationRunning}
             ></sonos-icon-button>
-            <div class="delete-all-btn" @click=${() => this.dispatchAction({ type: 'clear-queue' })} title="Delete all">
-              <sonos-icon-button .path=${mdiTrashCanOutline}></sonos-icon-button>
+            <div
+              class="delete-all-btn ${this.operationRunning ? 'disabled' : ''}"
+              @click=${() => this.dispatchAction({ type: 'clear-queue' })}
+              title="Delete all"
+              aria-disabled=${this.operationRunning}
+            >
+              <sonos-icon-button .path=${mdiTrashCanOutline} ?disabled=${this.operationRunning}></sonos-icon-button>
               <span class="all-label">*</span>
             </div>
           </div>
@@ -74,6 +80,9 @@ export class QueueHeader extends LitElement {
   }
 
   private dispatchAction(action: QueueHeaderAction) {
+    if (this.operationRunning) {
+      return;
+    }
     this.dispatchEvent(customEvent('queue-header-action', action));
   }
 
@@ -136,6 +145,11 @@ export class QueueHeader extends LitElement {
       display: inline-flex;
       position: relative;
       cursor: pointer;
+    }
+    .delete-all-btn.disabled {
+      cursor: default;
+      opacity: 0.4;
+      pointer-events: none;
     }
     .delete-all-btn .all-label {
       position: absolute;

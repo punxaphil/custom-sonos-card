@@ -244,7 +244,14 @@ export default class MediaControlService {
     }
   }
 
-  async moveQueueItemToPosition(mediaPlayer: MediaPlayer, items: MediaPlayerItem[], fromIndex: number, toIndex: number, currentIndex: number) {
+  async moveQueueItemToPosition(
+    mediaPlayer: MediaPlayer,
+    items: MediaPlayerItem[],
+    fromIndex: number,
+    toIndex: number,
+    currentIndex: number,
+    shouldCancel?: () => boolean,
+  ) {
     const steps = planMoveToPositionSteps(items, fromIndex, toIndex, currentIndex);
     if (steps.length === 0) {
       return;
@@ -252,6 +259,9 @@ export default class MediaControlService {
     const currentItem = items[currentIndex];
     let model = [...items];
     for (const item of steps) {
+      if (shouldCancel?.()) {
+        return;
+      }
       const idx = model.indexOf(item);
       const current = model.indexOf(currentItem);
       if (idx < 0 || current < 0) {

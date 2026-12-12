@@ -35,11 +35,20 @@ export class QueueList extends LitElement {
     this.shadowRoot?.querySelectorAll('sonos-media-row')?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.pointerDragging = false;
+    this.pointerOffsetY = 0;
+    this.suppressNextClick = false;
+    this.clearDragState();
+  }
+
   render() {
     const queueConfig = this.store?.config?.queue ?? {};
     const showItemControls = queueConfig.showItemControls ?? true;
     const twoLineItems = queueConfig.twoLineItems ?? true;
     const showDeleteButton = queueConfig.showDeleteButton ?? true;
+    const lastShownIndex = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
     return html`
       <div
         class="list ${this.searchExpanded ? 'search-active' : ''}"
@@ -82,8 +91,10 @@ export class QueueList extends LitElement {
                 .showDragHandle=${showItemControls && !this.selectMode && afterCurrent}
                 .canPlayNext=${showItemControls && !this.selectMode && !isSelected}
                 .canDelete=${showDeleteButton && afterCurrent}
+                .canMoveUp=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && realIndex > this.selectedIndex + 1}
+                .canMoveDown=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent && realIndex < lastShownIndex}
                 .controlsDisabled=${this.operationRunning}
-                .suppressScrollToSelected=${this.suppressScrollToSelected}
+                .suppressScrollToSelected=${this.suppressScrollToSelected || this.draggedIndex !== null}
                 .dropPosition=${this.dropIndex === realIndex ? this.dropPosition : null}
                 .dragging=${this.draggedIndex === realIndex}
                 .dragOffsetY=${this.pointerDragging && this.draggedIndex === realIndex ? this.pointerOffsetY : null}
@@ -91,6 +102,8 @@ export class QueueList extends LitElement {
                 @checkbox-change=${(e: CustomEvent<{ checked: boolean }>) =>
                   this.dispatchAction({ type: 'checkbox-change', payload: { realIndex, checked: e.detail.checked } })}
                 @queue-item=${() => this.dispatchAction({ type: 'queue-item', payload: { realIndex } })}
+                @move-up=${() => this.onKeyboardMove(realIndex, -1)}
+                @move-down=${() => this.onKeyboardMove(realIndex, 1)}
                 @drag-start=${() => {
                   this.draggedIndex = realIndex;
                 }}
@@ -268,9 +281,21 @@ export class QueueList extends LitElement {
     e.preventDefault();
   }
 
+  private onKeyboardMove(realIndex: number, direction: -1 | 1) {
+    if (this.operationRunning || this.selectMode || this.selectedIndex < 0) {
+      return;
+    }
+    const toIndex = realIndex + direction;
+    const lastShownIndex = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
+    if (toIndex <= this.selectedIndex || toIndex > lastShownIndex) {
+      return;
+    }
+    this.dispatchAction({ type: 'move-to-position', payload: { fromIndex: realIndex, toIndex } });
+  }
+
   private onEndZoneDrop(e: DragEvent) {
     e.preventDefault();
-    if (this.draggedIndex === null) {
+    if (this.operationRunning || this.draggedIndex === null) {
       return;
     }
     const lastIndex = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
@@ -281,7 +306,7 @@ export class QueueList extends LitElement {
   }
 
   private onDrop(targetIndex: number, position: 'before' | 'after') {
-    if (this.draggedIndex === null) {
+    if (this.operationRunning || this.draggedIndex === null) {
       return;
     }
     const fromIndex = this.draggedIndex;

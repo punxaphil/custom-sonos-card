@@ -442,3 +442,55 @@ it('disables all row controls while an operation is running', async () => {
   rows[2].dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
   expect(action).not.toHaveBeenCalled();
 });
+
+it('disables the fallback Play next button while an operation is running', async () => {
+  const queue = document.createElement('sonos-queue-list') as QueueList;
+  const store: Store = Object.create(Store.prototype);
+  store.config = { type: 'custom:sonos-card', queue: { showItemControls: false, twoLineItems: true } };
+  store.activePlayer = Object.assign(Object.create(null), { isPlaying: () => true });
+  queue.store = store;
+  queue.displayItems = ['Played', 'Current', 'Next', 'Later'].map((title) => ({ title, media_content_id: title, media_content_type: 'music' }));
+  queue.selectedIndex = 1;
+  queue.showQueueButton = true;
+  queue.operationRunning = true;
+  const action = vi.fn();
+  queue.addEventListener('queue-list-action', action);
+  document.body.append(queue);
+  await queue.updateComplete;
+  const rows = [...queue.shadowRoot!.querySelectorAll<LitElement>('sonos-media-row')];
+  rows.forEach((row) => (row.scrollIntoView = vi.fn()));
+  await Promise.all(rows.map((row) => row.updateComplete));
+  const fallback = rows[3].shadowRoot!.querySelector<HTMLElement>('.queue-btn')!;
+  expect(fallback.hasAttribute('disabled')).toBe(true);
+  fallback.click();
+  expect(action).not.toHaveBeenCalled();
+});
+
+it('makes the drag handle draggable and keyboard reorderable within bounds', async () => {
+  const ctx = await createDragList(['Played', 'Current', 'Next', 'Later', 'Last'], 1);
+  const handle = (row: number) => ctx.rows[row].shadowRoot!.querySelector<HTMLElement>('.drag-handle')!;
+  expect(handle(2).draggable).toBe(true);
+  expect(handle(2).getAttribute('tabindex')).toBe('0');
+  // Next song cannot move above its position; last song cannot move down.
+  handle(2).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, composed: true, cancelable: true }));
+  handle(4).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true, cancelable: true }));
+  expect(ctx.action).not.toHaveBeenCalled();
+  handle(3).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, composed: true, cancelable: true }));
+  expect(ctx.action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { type: 'move-to-position', payload: { fromIndex: 3, toIndex: 2 } } }));
+  ctx.action.mockClear();
+  handle(3).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true, cancelable: true }));
+  expect(ctx.action).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: { type: 'move-to-position', payload: { fromIndex: 3, toIndex: 4 } } }));
+});
+
+it('clears drag and auto-scroll state when disconnected', async () => {
+  const ctx = await createDragList(['Played', 'Current', 'Next', 'Later'], 1);
+  const handle = ctx.rows[2].shadowRoot!.querySelector<HTMLElement>('.drag-handle')!;
+  handle.dispatchEvent(ctx.pointerEvent('pointerdown', 150));
+  await ctx.queue.updateComplete;
+  const internals = ctx.queue as unknown as { draggedIndex: number | null; pointerDragging: boolean; autoScrollRaf: number };
+  expect(internals.draggedIndex).toBe(2);
+  ctx.queue.remove();
+  expect(internals.draggedIndex).toBeNull();
+  expect(internals.pointerDragging).toBe(false);
+  expect(internals.autoScrollRaf).toBe(0);
+});

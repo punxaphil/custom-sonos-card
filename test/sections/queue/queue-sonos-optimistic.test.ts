@@ -32,7 +32,14 @@ function titles(section: QueueSonosTestApi): string[] {
   return section.queueItems.map((i) => i.title);
 }
 
-type MoveQueueItemToPosition = (mediaPlayer: MediaPlayer, items: MediaPlayerItem[], fromIndex: number, toIndex: number, currentIndex: number) => Promise<void>;
+type MoveQueueItemToPosition = (
+  mediaPlayer: MediaPlayer,
+  items: MediaPlayerItem[],
+  fromIndex: number,
+  toIndex: number,
+  currentIndex: number,
+  shouldCancel?: () => boolean,
+) => Promise<void>;
 
 function setupSection(moveQueueItemToPosition: Mock<MoveQueueItemToPosition>) {
   const section = createSection();
@@ -68,7 +75,8 @@ describe('optimistic drag-and-drop update', () => {
     // The service still gets the pre-move items and indices.
     expect(moveQueueItemToPosition).toHaveBeenCalledTimes(1);
     expect(moveQueueItemToPosition.mock.calls[0][1]).toEqual(['P1', 'P2', 'C', 'A', 'B'].map(item));
-    expect(moveQueueItemToPosition.mock.calls[0].slice(2)).toEqual([0, 2, 2]);
+    expect(moveQueueItemToPosition.mock.calls[0].slice(2, 5)).toEqual([0, 2, 2]);
+    expect(typeof moveQueueItemToPosition.mock.calls[0][5]).toBe('function');
 
     // The server confirms the move: the queue now has the optimistic order.
     getQueue.mockResolvedValue(['P2', 'C', 'P1', 'A', 'B'].map(item));

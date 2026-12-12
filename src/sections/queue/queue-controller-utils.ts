@@ -18,6 +18,9 @@ import type { QueueHeaderAction, QueueListAction, QueueSearchAction } from './qu
 import type { PlayMenuAction } from '../../types';
 
 export function handleSearchAction(ctrl: QueueController, action: QueueSearchAction): void {
+  if (ctrl.operationProgress !== null && action.type === 'select-all') {
+    return;
+  }
   Object.assign(ctrl, applyQueueSearchAction(action, ctrl.searchMatchIndices, ctrl.selectedIndices));
   ctrl.requestUpdate();
 }
@@ -36,10 +39,16 @@ const headerActions: Record<QueueHeaderAction['type'], (ctrl: QueueController) =
 };
 
 export function handleHeaderAction(ctrl: QueueController, action: QueueHeaderAction): void {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   headerActions[action.type](ctrl);
 }
 
 export function handleListAction(ctrl: QueueController, action: QueueListAction): void {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   if (action.type === 'checkbox-change') {
     ctrl.selectedIndices = updateSelection(ctrl.selectedIndices, action.payload.realIndex, action.payload.checked);
     ctrl.requestUpdate();
@@ -68,7 +77,7 @@ export function handleListAction(ctrl: QueueController, action: QueueListAction)
 }
 
 export async function handlePlayMenuAction(ctrl: QueueController, action: PlayMenuAction): Promise<void> {
-  if (ctrl.playMenuItemIndex === null) {
+  if (ctrl.operationProgress !== null || ctrl.playMenuItemIndex === null) {
     return;
   }
   const itemIndex = ctrl.playMenuItemIndex;
@@ -81,7 +90,7 @@ export async function handlePlayMenuAction(ctrl: QueueController, action: PlayMe
 }
 
 export function handleKeyDown(ctrl: QueueController, key: string): void {
-  if (key !== 'Escape') {
+  if (ctrl.operationProgress !== null || key !== 'Escape') {
     return;
   }
   if (ctrl.playMenuItemIndex !== null) {

@@ -55,4 +55,12 @@ describe('moveQueueItemToPosition (Sonos)', () => {
     expect(callMediaService).toHaveBeenCalledExactlyOnceWith('play_media', expect.objectContaining({ media_content_id: 'spotify:track:B', enqueue: 'next' }));
     expect(removeFromQueue).toHaveBeenCalledExactlyOnceWith(player, 5, undefined);
   });
+
+  it('stops between steps when cancelled', async () => {
+    const items = ['P1', 'P2', 'C', 'A', 'B'].map(item);
+    let checks = 0;
+    await service.moveQueueItemToPosition(player, items, 0, 4, 2, () => ++checks > 1);
+    expect(callMediaService).toHaveBeenCalledTimes(1);
+    expect(removeFromQueue).toHaveBeenCalledTimes(1);
+  });
 });

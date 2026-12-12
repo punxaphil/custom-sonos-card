@@ -27,6 +27,8 @@ class MediaRow extends LitElement {
   @property({ type: Boolean }) showDragHandle = false;
   @property({ type: Boolean }) canPlayNext = false;
   @property({ type: Boolean }) canDelete = false;
+  @property({ type: Boolean }) canMoveUp = false;
+  @property({ type: Boolean }) canMoveDown = false;
   @property({ type: Boolean }) controlsDisabled = false;
   @property({ type: Boolean }) suppressScrollToSelected = false;
   @property({ attribute: false }) dropPosition: 'before' | 'after' | null = null;
@@ -47,6 +49,7 @@ class MediaRow extends LitElement {
     const rowStyle = styleMap({
       background: bgColor,
       '--secondary-text-color': textColor,
+      '--queue-item-text-color': textColor,
       '--row-height': listItemHeight ? `${listItemHeight}rem` : this.twoLine ? '3.5rem' : undefined,
     });
     const parsedTitle = this.twoLine ? parseQueueTitle(this.item.title) : null;
@@ -64,7 +67,6 @@ class MediaRow extends LitElement {
           'drop-after': this.dropPosition === 'after',
         })}
         style=${rowStyle}
-        ?draggable=${this.showDragHandle}
         @dragstart=${this.onDragStart}
         @dragend=${this.onDragEnd}
         @dragover=${this.onDragOver}
@@ -72,7 +74,18 @@ class MediaRow extends LitElement {
       >
         ${
           this.showDragHandle
-            ? html`<div class="drag-handle ${this.controlsDisabled ? 'disabled' : ''}" title="Drag to reorder" @pointerdown=${this.onHandlePointerDown}>
+            ? html`<div
+                class="drag-handle ${this.controlsDisabled ? 'disabled' : ''}"
+                title="Drag to reorder"
+                role="button"
+                tabindex=${this.controlsDisabled ? -1 : 0}
+                aria-label=${`Reorder ${this.item.title}. Use the up and down arrow keys to move it.`}
+                aria-disabled=${this.controlsDisabled}
+                .draggable=${!this.controlsDisabled}
+                @pointerdown=${this.onHandlePointerDown}
+                @keydown=${this.onHandleKeyDown}
+                @click=${(e: Event) => e.stopPropagation()}
+              >
                 <ha-svg-icon .path=${mdiDragVertical}></ha-svg-icon>
               </div>`
             : nothing
@@ -93,7 +106,7 @@ class MediaRow extends LitElement {
                   class="icon-slot queue-btn"
                   title="Play next"
                   .path=${mdiSkipNext}
-                  ?disabled=${this.queueButtonDisabled}
+                  ?disabled=${this.controlsDisabled || this.queueButtonDisabled}
                   @click=${this.onQueueClick}
                   @keydown=${stopListActivation}
                 ></sonos-icon-button>`
@@ -130,7 +143,7 @@ class MediaRow extends LitElement {
                           class="badge-toggle"
                           aria-label="Favorite"
                           aria-pressed=${this.isFavorite}
-                          ?disabled=${this.favoriteLoading}
+                          ?disabled=${this.controlsDisabled || this.favoriteLoading}
                           @click=${this.onFavoriteClick}
                         >
                           ${
@@ -150,7 +163,7 @@ class MediaRow extends LitElement {
                           class="badge-toggle"
                           aria-label="In library"
                           aria-pressed=${this.isInLibrary}
-                          ?disabled=${this.libraryLoading}
+                          ?disabled=${this.controlsDisabled || this.libraryLoading}
                           @click=${this.onLibraryClick}
                         >
                           ${
@@ -192,18 +205,43 @@ class MediaRow extends LitElement {
   }
 
   private onCheckboxChange(e: Event) {
+    if (this.controlsDisabled) {
+      return;
+    }
     const checkbox = e.target as HTMLInputElement;
     this.dispatchEvent(customEvent('checkbox-change', { checked: checkbox.checked }));
   }
 
   private onQueueClick(e: Event) {
     e.stopPropagation();
+    if (this.controlsDisabled || this.queueButtonDisabled) {
+      return;
+    }
     this.dispatchEvent(customEvent('queue-item'));
   }
 
   private onPlayNextClick(e: Event) {
     e.stopPropagation();
+    if (this.controlsDisabled || this.queueButtonDisabled) {
+      return;
+    }
     this.dispatchEvent(customEvent('queue-item'));
+  }
+
+  private onHandleKeyDown(e: KeyboardEvent) {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (this.controlsDisabled) {
+      return;
+    }
+    if (e.key === 'ArrowUp' && this.canMoveUp) {
+      this.dispatchEvent(customEvent('move-up'));
+    } else if (e.key === 'ArrowDown' && this.canMoveDown) {
+      this.dispatchEvent(customEvent('move-down'));
+    }
   }
 
   private onHandlePointerDown(e: PointerEvent) {
@@ -261,21 +299,31 @@ class MediaRow extends LitElement {
 
   private onDeleteClick(e: Event) {
     e.stopPropagation();
+    if (this.controlsDisabled) {
+      return;
+    }
     this.dispatchEvent(customEvent('delete-item'));
   }
 
   private onFavoriteClick(e: Event) {
     e.stopPropagation();
-    if (!this.favoriteLoading) {
+    if (!this.controlsDisabled && !this.favoriteLoading) {
       this.dispatchEvent(customEvent('favorite-toggle', { isFavorite: this.isFavorite }));
     }
   }
 
   private onLibraryClick(e: Event) {
     e.stopPropagation();
-    if (!this.libraryLoading) {
+    if (!this.controlsDisabled && !this.libraryLoading) {
       this.dispatchEvent(customEvent('library-toggle', { isInLibrary: this.isInLibrary }));
     }
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.style.transform = '';
+    this.style.zIndex = '';
+    this.style.position = '';
   }
 
   protected async firstUpdated(_changedProperties: PropertyValues) {
@@ -309,7 +357,7 @@ class MediaRow extends LitElement {
     }
     const selectedChanged = changedProperties.has('selected') && this.selected;
     const highlightChanged = changedProperties.has('searchHighlight') && this.searchHighlight;
-    if (selectedChanged || highlightChanged) {
+    if ((selectedChanged || highlightChanged) && typeof this.scrollIntoView === 'function') {
       // The current song goes to the top of the screen, not the middle.
       this.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -393,6 +441,12 @@ class MediaRow extends LitElement {
           cursor: grabbing;
         }
 
+        .drag-handle:focus-visible {
+          outline: 2px solid var(--primary-color, #03a9f4);
+          outline-offset: -2px;
+          border-radius: 0.3rem;
+        }
+
         .search-highlight {
           outline: 2px solid var(--primary-color, #03a9f4);
           outline-offset: -2px;
@@ -465,7 +519,7 @@ class MediaRow extends LitElement {
         .queue-title {
           font-size: calc(var(--sonos-font-size, 1rem) * 1.1);
           font-weight: bold;
-          color: var(--primary-text-color);
+          color: var(--queue-item-text-color, var(--primary-text-color));
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
@@ -473,7 +527,7 @@ class MediaRow extends LitElement {
 
         .queue-artist {
           font-size: calc(var(--sonos-font-size, 1rem) * 0.95);
-          color: var(--secondary-text-color);
+          color: var(--queue-item-text-color, var(--secondary-text-color));
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;

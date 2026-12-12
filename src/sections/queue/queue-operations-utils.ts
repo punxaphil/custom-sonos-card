@@ -35,11 +35,15 @@ async function runBatchOperation(
       },
       () => ctrl.cancelOperation,
     );
-    if (!ctrl.cancelOperation) {
-      await refreshAfterOperation(ctrl, options.scrollToPlaying);
-    }
   } finally {
-    resetOperationState(ctrl);
+    // Refresh even after cancellation or failure: a partial batch can have
+    // changed queue indices, and controls must stay disabled until the
+    // displayed order matches the server again.
+    try {
+      await refreshAfterOperation(ctrl, options.scrollToPlaying);
+    } finally {
+      resetOperationState(ctrl);
+    }
   }
 }
 
@@ -51,6 +55,9 @@ function getSelectedIndicesExcludingCurrent(ctrl: QueueController): number[] {
 }
 
 export async function queueSelectedAfterCurrent(ctrl: QueueController): Promise<void> {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   const selectedIndices = getSelectedIndicesExcludingCurrent(ctrl);
   if (selectedIndices.length === 0) {
     return;
@@ -73,6 +80,9 @@ export async function queueSelectedAfterCurrent(ctrl: QueueController): Promise<
 }
 
 export async function queueSelectedAtEnd(ctrl: QueueController): Promise<void> {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   const selectedIndices = getSelectedIndicesExcludingCurrent(ctrl);
   if (selectedIndices.length === 0) {
     return;
@@ -85,6 +95,9 @@ export async function queueSelectedAtEnd(ctrl: QueueController): Promise<void> {
 }
 
 export async function playSelected(ctrl: QueueController): Promise<void> {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   const selectedIndices = Array.from(ctrl.selectedIndices).sort((a, b) => a - b);
   if (selectedIndices.length === 0) {
     return;
@@ -103,6 +116,9 @@ export async function playSelected(ctrl: QueueController): Promise<void> {
 }
 
 export async function handleItemPlayAction(ctrl: QueueController, itemIndex: number, action: PlayMenuAction): Promise<void> {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   const item = ctrl.queueItems[itemIndex];
   if (!item?.media_content_id) {
     return;
@@ -116,29 +132,50 @@ export async function handleItemPlayAction(ctrl: QueueController, itemIndex: num
     return;
   }
   if (action.enqueue === 'next') {
-    await ctrl.store.mediaControlService.moveQueueItemAfterCurrent(ctrl.activePlayer, item, itemIndex, ctrl.selectedQueueIndex);
-    await refreshAfterOperation(ctrl, true);
+    ctrl.cancelOperation = false;
+    ctrl.operationProgress = { current: 0, total: 1, label: 'Moving' };
+    ctrl.requestUpdate();
+    try {
+      await ctrl.store.mediaControlService.moveQueueItemAfterCurrent(ctrl.activePlayer, item, itemIndex, ctrl.selectedQueueIndex);
+    } finally {
+      try {
+        await refreshAfterOperation(ctrl, true);
+      } finally {
+        resetOperationState(ctrl);
+      }
+    }
     return;
   }
   await ctrl.store.mediaControlService.playMedia(ctrl.activePlayer, item, action.enqueue as 'add' | 'replace');
 }
 
 export async function queueItemAfterCurrent(ctrl: QueueController, index: number): Promise<void> {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   const item = ctrl.queueItems[index];
   if (!item) {
     return;
   }
+  ctrl.cancelOperation = false;
   ctrl.operationProgress = { current: 0, total: 1, label: 'Moving' };
   ctrl.requestUpdate();
   try {
     await ctrl.store.mediaControlService.moveQueueItemAfterCurrent(ctrl.activePlayer, item, index, ctrl.selectedQueueIndex);
   } finally {
-    resetOperationState(ctrl);
-    await refreshAfterOperation(ctrl, true);
+    try {
+      await refreshAfterOperation(ctrl, true);
+    } finally {
+      resetOperationState(ctrl);
+    }
   }
 }
 
 export async function moveItemToPosition(ctrl: QueueController, fromIndex: number, toIndex: number): Promise<void> {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
+  ctrl.cancelOperation = false;
   // Optimistic update: the moved item appears at the drop position at
   // once, instead of only after the move has run and the queue has been
   // read back. The service gets the pre-move items and indices, since the
@@ -159,41 +196,74 @@ export async function moveItemToPosition(ctrl: QueueController, fromIndex: numbe
   ctrl.operationProgress = { current: 0, total: 1, label: 'Moving' };
   ctrl.requestUpdate();
   try {
-    await ctrl.store.mediaControlService.moveQueueItemToPosition(ctrl.activePlayer, itemsBeforeMove, fromIndex, toIndex, currentIndex);
+    await ctrl.store.mediaControlService.moveQueueItemToPosition(
+      ctrl.activePlayer,
+      itemsBeforeMove,
+      fromIndex,
+      toIndex,
+      currentIndex,
+      () => ctrl.cancelOperation,
+    );
   } catch (e) {
     console.warn('Error moving queue item', e);
   } finally {
-    resetOperationState(ctrl);
-    // No scrolling after a drag: the list stays exactly where the user
-    // left it.
-    await refreshAfterOperation(ctrl, false);
-    await ctrl.settleOptimisticMove();
+    // Keep controls disabled and updates paused through reconciliation and
+    // settling, so a second drag cannot start with stale indices and then
+    // have its state cleared by this move. No scrolling after a drag: the
+    // list stays exactly where the user left it.
+    try {
+      await refreshAfterOperation(ctrl, false);
+      await ctrl.settleOptimisticMove();
+    } finally {
+      resetOperationState(ctrl);
+    }
   }
 }
 
 export async function deleteItem(ctrl: QueueController, index: number): Promise<void> {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   const item = ctrl.queueItems[index];
   if (!item) {
     return;
   }
+  ctrl.cancelOperation = false;
   ctrl.operationProgress = { current: 0, total: 1, label: 'Deleting' };
   ctrl.requestUpdate();
   try {
     await ctrl.store.mediaControlService.deleteQueueItem(ctrl.activePlayer, index, item.queueItemId);
   } finally {
-    resetOperationState(ctrl);
-    await refreshAfterOperation(ctrl);
+    try {
+      await refreshAfterOperation(ctrl);
+    } finally {
+      resetOperationState(ctrl);
+    }
   }
 }
 
 export async function clearQueue(ctrl: QueueController): Promise<void> {
-  await ctrl.store.hassService.clearQueue(ctrl.activePlayer);
-  ctrl.exitSelectMode();
-  await delay(QUEUE_REFRESH_DELAY_MS);
-  await ctrl.fetchQueue(true);
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
+  ctrl.cancelOperation = false;
+  ctrl.operationProgress = { current: 0, total: 1, label: 'Deleting' };
+  ctrl.requestUpdate();
+  try {
+    await ctrl.store.hassService.clearQueue(ctrl.activePlayer);
+  } finally {
+    try {
+      await refreshAfterOperation(ctrl);
+    } finally {
+      resetOperationState(ctrl);
+    }
+  }
 }
 
 export async function deleteSelected(ctrl: QueueController): Promise<void> {
+  if (ctrl.operationProgress !== null) {
+    return;
+  }
   if (ctrl.selectedIndices.size === ctrl.queueItems.length) {
     await clearQueue(ctrl);
     return;
@@ -205,8 +275,11 @@ export async function deleteSelected(ctrl: QueueController): Promise<void> {
   try {
     await deleteBatch(ctrl, remaining);
   } finally {
-    resetOperationState(ctrl);
-    await refreshAfterOperation(ctrl);
+    try {
+      await refreshAfterOperation(ctrl);
+    } finally {
+      resetOperationState(ctrl);
+    }
   }
 }
 
