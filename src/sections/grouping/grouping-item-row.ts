@@ -59,6 +59,7 @@ class GroupingItemRow extends LitElement {
       .icon.custom {
         color: var(--secondary-text-color);
         cursor: pointer;
+        --mdc-icon-size: 36px;
       }
       .item[selected] .icon {
         color: var(--accent-color);
