@@ -8,7 +8,7 @@ export async function queueAfterCurrent(
   queueItems: MediaPlayerItem[],
   index: number,
   setProgress: (p: OperationProgress | null) => void,
-  shouldCancel: () => boolean,
+  _shouldCancel: () => boolean,
   onDone: () => Promise<void>,
 ) {
   const item = queueItems[index];
@@ -20,9 +20,7 @@ export async function queueAfterCurrent(
   setProgress({ current: 0, total: 1, label: 'Moving' });
   try {
     await store.mediaControlService.moveQueueItemAfterCurrent(activePlayer, item, index, currentIndex);
-    if (!shouldCancel()) {
-      await onDone();
-    }
+    await onDone();
   } finally {
     setProgress(null);
   }
@@ -56,11 +54,12 @@ export async function queueSelectedAfterCurrent(
       (completed) => setProgress({ current: completed, total, label: 'Moving' }),
       shouldCancel,
     );
-    if (!shouldCancel()) {
-      await onDone();
-    }
   } finally {
-    setProgress(null);
+    try {
+      await onDone();
+    } finally {
+      setProgress(null);
+    }
   }
 }
 
@@ -91,11 +90,12 @@ export async function playSelected(
       (completed) => setProgress({ current: completed, total, label: 'Loading' }),
       shouldCancel,
     );
-    if (!shouldCancel()) {
-      await onDone();
-    }
   } finally {
-    setProgress(null);
+    try {
+      await onDone();
+    } finally {
+      setProgress(null);
+    }
   }
 }
 
@@ -109,8 +109,16 @@ export async function deleteSelected(
   onDone: () => Promise<void>,
 ) {
   if (selectedIndices.size === queueItems.length) {
-    await store.hassService.clearQueue(activePlayer);
-    await onDone();
+    setProgress({ current: 0, total: 1, label: 'Deleting' });
+    try {
+      await store.hassService.clearQueue(activePlayer);
+    } finally {
+      try {
+        await onDone();
+      } finally {
+        setProgress(null);
+      }
+    }
     return;
   }
   const indices = [...selectedIndices].sort((a, b) => a - b);
@@ -132,8 +140,11 @@ export async function deleteSelected(
       remaining = recalculateIndices(remaining, succeededIndices);
     }
   } finally {
-    setProgress(null);
-    await onDone();
+    try {
+      await onDone();
+    } finally {
+      setProgress(null);
+    }
   }
 }
 

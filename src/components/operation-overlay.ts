@@ -36,27 +36,28 @@ export class OperationOverlay extends LitElement {
     return css`
       .operation-overlay {
         position: absolute;
-        top: 0;
+        top: 0.5rem;
         left: 0;
         right: 0;
-        bottom: 0;
-        background: rgba(0, 0, 0, 0.85);
         display: flex;
         justify-content: center;
-        align-items: center;
         z-index: 100;
+        pointer-events: none;
       }
       .operation-overlay-content {
         display: flex;
-        flex-direction: column;
         align-items: center;
-        gap: 1rem;
-        padding: 2rem;
-        text-align: center;
+        gap: 0.75rem;
+        padding: 0.5rem 1rem;
+        background: var(--card-background-color, var(--secondary-background-color));
+        border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+        border-radius: 1.5rem;
+        box-shadow: var(--ha-card-box-shadow, 0 2px 8px rgba(0, 0, 0, 0.2));
+        pointer-events: auto;
       }
       .operation-progress-text {
-        font-size: 1.2rem;
-        color: var(--primary-text-color, #fff);
+        font-size: 1rem;
+        color: var(--primary-text-color);
       }
       .accent {
         --control-button-background-color: var(--primary-color);

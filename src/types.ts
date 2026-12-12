@@ -179,6 +179,9 @@ export interface QueueConfig {
   selectedItemBackgroundColor?: string;
   selectedItemTextColor?: string;
   title?: string;
+  showItemControls?: boolean;
+  twoLineItems?: boolean;
+  showDeleteButton?: boolean;
 }
 
 export interface CardConfig extends LovelaceCardConfig {

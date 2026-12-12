@@ -34,6 +34,7 @@ export class QueueController implements ReactiveController {
   playMenuItemIndex: number | null = null;
   lastQueueHash = '';
   private fetchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private fetchGeneration = 0;
   private lastActivePlayerId: string | null = null;
   private lastStoreRef: Store | null = null;
 
@@ -56,23 +57,58 @@ export class QueueController implements ReactiveController {
     return this.host.dispatchEvent(event);
   }
 
+  // While a drag-and-drop move runs, the list shows the optimistic order
+  // (see moveItemToPosition) and server fetches must not clobber it.
+  queueUpdatesPaused = false;
+  // While set, rows do not scroll themselves into view when they become
+  // the selected one, so a drag never moves the list.
+  suppressRowScroll = false;
+  private suppressScrollTimer: ReturnType<typeof setTimeout> | null = null;
+  // Selected index override for the optimistic order: the current item's
+  // index shifts when the moved item is reordered around it, and the
+  // store position has not caught up yet.
+  optimisticSelectedIndex: number | null = null;
+
   async scrollToCurrentlyPlaying(): Promise<void> {
     await (this.host as ReactiveControllerHost).updateComplete;
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const row = this.host.shadowRoot?.querySelectorAll('sonos-media-row')[this.selectedQueueIndex];
-    row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  async fetchQueue(forceRefresh = false): Promise<void> {
+  // Returns false only when the queue read itself failed, so callers
+  // that must not re-enable editing on a stale order can retry. A fetch
+  // skipped while paused, or superseded by a newer one, is not a
+  // failure: the reconciliation fetch owns applying the server order.
+  async fetchQueue(forceRefresh = false): Promise<boolean> {
+    if (this.queueUpdatesPaused && !forceRefresh) {
+      return true;
+    }
+    const generation = ++this.fetchGeneration;
+    let success = true;
     try {
-      this.applyFetchResult(await fetchQueueData(this.store, this.store.activePlayer, forceRefresh, this.lastQueueHash));
+      const result = await fetchQueueData(this.store, this.store.activePlayer, forceRefresh, this.lastQueueHash);
+      // A fetch that started before a move paused queue updates (or before
+      // a newer fetch) must not replace the optimistic/reconciled order.
+      if (generation !== this.fetchGeneration || (this.queueUpdatesPaused && !forceRefresh)) {
+        return true;
+      }
+      this.applyFetchResult(result);
     } catch (error) {
+      if (generation !== this.fetchGeneration) {
+        return true;
+      }
+      success = false;
       this.handleFetchError(error as Error);
+    }
+    if (generation !== this.fetchGeneration) {
+      return true;
     }
     if (this.loading) {
       this.loading = false;
     }
     this.host.requestUpdate();
+    return success;
   }
 
   exitSelectMode(): void {
@@ -87,7 +123,39 @@ export class QueueController implements ReactiveController {
   }
 
   get selectedQueueIndex(): number {
+    if (this.optimisticSelectedIndex !== null) {
+      return this.optimisticSelectedIndex;
+    }
     return getSelectedQueueIndex(this.activePlayer, this.currentQueueItemId, this.queueItems);
+  }
+
+  beginScrollSuppression(): void {
+    if (this.suppressScrollTimer !== null) {
+      clearTimeout(this.suppressScrollTimer);
+      this.suppressScrollTimer = null;
+    }
+    this.suppressRowScroll = true;
+  }
+
+  // After a drag-and-drop move, the rows have rendered the reconciled
+  // order; only then may the optimistic override go away. Scroll
+  // suppression outlives the move by a grace period: the selected index
+  // can still correct itself after settling — the override goes away
+  // and a late state update lands — and that correction must not scroll
+  // the list to the playing song. The list stays exactly where the user
+  // left it after a drag.
+  async settleOptimisticMove(): Promise<void> {
+    await (this.host as ReactiveControllerHost).updateComplete;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    this.optimisticSelectedIndex = null;
+    this.queueUpdatesPaused = false;
+    this.beginScrollSuppression();
+    this.suppressScrollTimer = setTimeout(() => {
+      this.suppressScrollTimer = null;
+      this.suppressRowScroll = false;
+      this.requestUpdate();
+    }, 2000);
+    this.requestUpdate();
   }
 
   get displayItems(): MediaPlayerItem[] {
@@ -129,8 +197,10 @@ export class QueueController implements ReactiveController {
   }
 
   hostDisconnected(): void {
+    this.fetchGeneration++;
     if (this.fetchDebounceTimer) {
       clearTimeout(this.fetchDebounceTimer);
+      this.fetchDebounceTimer = null;
     }
   }
 

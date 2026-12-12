@@ -38,7 +38,9 @@ export type QueueHeaderAction =
 export type QueueListAction =
   | { type: 'item-click'; payload: { displayIndex: number } }
   | { type: 'checkbox-change'; payload: { realIndex: number; checked: boolean } }
-  | { type: 'queue-item'; payload: { realIndex: number } };
+  | { type: 'queue-item'; payload: { realIndex: number } }
+  | { type: 'move-to-position'; payload: { fromIndex: number; toIndex: number } }
+  | { type: 'delete-item'; payload: { realIndex: number } };
 
 export type QueueHost = import('lit').ReactiveControllerHost & HTMLElement;
 

@@ -1,5 +1,5 @@
-import { css, html, LitElement } from 'lit';
-import { property } from 'lit/decorators.js';
+import { css, html, LitElement, PropertyValues } from 'lit';
+import { property, state } from 'lit/decorators.js';
 import type Store from '../../model/store';
 import type { MediaPlayerItem } from '../../types';
 import { customEvent } from '../../utils/utils';
@@ -12,19 +12,55 @@ export class QueueList extends LitElement {
   @property({ type: Number }) selectedIndex = -1;
   @property({ type: Number }) searchHighlightIndex = -1;
   @property({ type: Boolean }) selectMode = false;
+  @property({ type: Boolean }) operationRunning = false;
+  @property({ type: Boolean }) suppressScrollToSelected = false;
   @property({ type: Boolean }) showQueueButton = false;
   @property({ attribute: false }) store!: Store;
   @property({ attribute: false }) displayItems: MediaPlayerItem[] = [];
   @property({ attribute: false }) shownIndices: number[] = [];
   @property({ attribute: false }) selectedIndices = new Set<number>();
+  @state() private draggedIndex: number | null = null;
+  @state() private dropIndex: number | null = null;
+  @state() private dropPosition: 'before' | 'after' | null = null;
+  @state() private pointerDragging = false;
+  @state() private pointerStartY = 0;
+  @state() private pointerOffsetY = 0;
+  @state() private dragStartScrollTop = 0;
+  private suppressNextClick = false;
+  private activePointerId: number | null = null;
+  private pendingFocusIndex: number | null = null;
+  private autoScrollRaf = 0;
+  private autoScrollSpeed = 0;
+  private autoScrollClientY: number | null = null;
 
   scrollToItem(index: number) {
-    this.shadowRoot?.querySelectorAll('sonos-media-row')?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    this.shadowRoot?.querySelectorAll('sonos-media-row')?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener('keydown', this.onDragKeyDown);
+    this.pointerDragging = false;
+    this.pointerOffsetY = 0;
+    this.activePointerId = null;
+    this.pendingFocusIndex = null;
+    this.suppressNextClick = false;
+    this.clearDragState();
   }
 
   render() {
+    const queueConfig = this.store?.config?.queue ?? {};
+    const showItemControls = queueConfig.showItemControls ?? true;
+    const twoLineItems = queueConfig.twoLineItems ?? true;
+    const showDeleteButton = queueConfig.showDeleteButton ?? true;
+    const lastShownIndex = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
     return html`
-      <div class="list ${this.searchExpanded ? 'search-active' : ''}">
+      <div
+        class="list ${this.searchExpanded ? 'search-active' : ''}"
+        @pointermove=${this.onPointerMove}
+        @pointerup=${this.onPointerUp}
+        @pointercancel=${this.onPointerCancel}
+      >
         <div class="loading" ?hidden=${!this.loading}><ha-spinner></ha-spinner></div>
         <ha-list-base ?hidden=${this.loading}>
           ${this.displayItems.map((item, index) => {
@@ -34,9 +70,18 @@ export class QueueList extends LitElement {
             const isSearchHighlight = this.searchHighlightIndex === realIndex;
             const isChecked = this.selectedIndices.has(realIndex);
             const queueButtonDisabled = isSelected || (this.selectedIndex >= 0 && realIndex === this.selectedIndex + 1);
+            // Drag handle is only on upcoming rows: dragging an
+            // already-played song back into the queue never landed
+            // right, so played songs can no longer be dragged. They
+            // still get the right-side Play next button (in a grey
+            // circle, like the upcoming rows) so one can be played
+            // again, but no delete. Upcoming rows can be reordered
+            // in both directions. Delete is only for items after the
+            // current one.
+            const afterCurrent = realIndex > this.selectedIndex;
             return html`
               <sonos-media-row
-                @click=${() => this.dispatchAction({ type: 'item-click', payload: { displayIndex: index } })}
+                @click=${() => this.onRowClick(index)}
                 .item=${item}
                 .selected=${isSelected}
                 .playing=${isPlaying}
@@ -45,9 +90,25 @@ export class QueueList extends LitElement {
                 .showQueueButton=${this.showQueueButton}
                 .queueButtonDisabled=${queueButtonDisabled}
                 .checked=${isChecked}
+                .twoLine=${twoLineItems}
+                .showItemControls=${showItemControls && !this.selectMode && !isSelected}
+                .showDragHandle=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent}
+                .canPlayNext=${showItemControls && !this.selectMode && !isSelected}
+                .canDelete=${showDeleteButton && afterCurrent}
+                .canMoveUp=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && realIndex > this.selectedIndex + 1}
+                .canMoveDown=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent && realIndex < lastShownIndex}
+                .controlsDisabled=${this.operationRunning}
+                .suppressScrollToSelected=${this.suppressScrollToSelected || this.draggedIndex !== null}
+                .dropPosition=${this.dropIndex === realIndex ? this.dropPosition : null}
+                .dragging=${this.draggedIndex === realIndex}
+                .dragOffsetY=${this.pointerDragging && this.draggedIndex === realIndex ? this.pointerOffsetY : null}
+                @pointer-drag-start=${(e: CustomEvent<{ pointerId: number; clientY: number }>) => this.onPointerDragStart(realIndex, e)}
                 @checkbox-change=${(e: CustomEvent<{ checked: boolean }>) =>
                   this.dispatchAction({ type: 'checkbox-change', payload: { realIndex, checked: e.detail.checked } })}
                 @queue-item=${() => this.dispatchAction({ type: 'queue-item', payload: { realIndex } })}
+                @move-up=${() => this.onKeyboardMove(realIndex, -1)}
+                @move-down=${() => this.onKeyboardMove(realIndex, 1)}
+                @delete-item=${() => this.dispatchAction({ type: 'delete-item', payload: { realIndex } })}
                 .store=${this.store}
               ></sonos-media-row>
             `;
@@ -55,6 +116,253 @@ export class QueueList extends LitElement {
         </ha-list-base>
       </div>
     `;
+  }
+
+  private onRowClick(displayIndex: number) {
+    if (this.suppressNextClick) {
+      this.suppressNextClick = false;
+      return;
+    }
+    if (this.operationRunning) {
+      return;
+    }
+    this.dispatchAction({ type: 'item-click', payload: { displayIndex } });
+  }
+
+  private onPointerDragStart(realIndex: number, e: CustomEvent<{ pointerId: number; clientY: number }>) {
+    if (this.selectMode || this.operationRunning) {
+      return;
+    }
+    this.pointerDragging = true;
+    this.activePointerId = e.detail.pointerId;
+    this.draggedIndex = realIndex;
+    this.pointerStartY = e.detail.clientY;
+    this.pointerOffsetY = 0;
+    this.dragStartScrollTop = this.listElement()?.scrollTop ?? 0;
+    this.dropIndex = null;
+    this.dropPosition = null;
+    window.addEventListener('keydown', this.onDragKeyDown);
+  }
+
+  // Escape cancels a drag in progress, like native drag and drop did.
+  private onDragKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !this.pointerDragging) {
+      return;
+    }
+    window.removeEventListener('keydown', this.onDragKeyDown);
+    this.pointerDragging = false;
+    this.pointerOffsetY = 0;
+    this.activePointerId = null;
+    this.clearDragState();
+    this.suppressNextClick = true;
+    setTimeout(() => {
+      this.suppressNextClick = false;
+    }, 300);
+  };
+
+  private onPointerMove(e: PointerEvent) {
+    // Only the pointer that started the drag may steer it: a second
+    // finger touching the list must not hijack the drop target.
+    if (!this.pointerDragging || this.draggedIndex === null || e.pointerId !== this.activePointerId) {
+      return;
+    }
+    this.pointerOffsetY = this.dragOffsetForY(e.clientY);
+    this.updateDropTarget(e.clientY);
+    this.updateAutoScroll(e.clientY);
+  }
+
+  private dragOffsetForY(clientY: number): number {
+    const scrollTop = this.listElement()?.scrollTop ?? 0;
+    return clientY - this.pointerStartY + (scrollTop - this.dragStartScrollTop);
+  }
+
+  private updateDropTarget(clientY: number) {
+    const target = this.dropTargetFromY(clientY);
+    if (target) {
+      this.dropIndex = target.index;
+      this.dropPosition = target.position;
+    }
+  }
+
+  private listElement(): HTMLElement | null {
+    return this.shadowRoot?.querySelector<HTMLElement>('.list') ?? null;
+  }
+
+  private updateAutoScroll(clientY: number) {
+    const list = this.listElement();
+    if (!list) {
+      return;
+    }
+    this.autoScrollClientY = clientY;
+    const rect = list.getBoundingClientRect();
+    const zone = 70;
+    let speed = 0;
+    if (clientY < rect.top + zone) {
+      speed = -(8 * (1 - Math.max(0, clientY - rect.top) / zone) + 2);
+    } else if (clientY > rect.bottom - zone) {
+      speed = 8 * (1 - Math.max(0, rect.bottom - clientY) / zone) + 2;
+    }
+    this.autoScrollSpeed = speed;
+    if (speed !== 0 && this.autoScrollRaf === 0) {
+      this.autoScrollRaf = requestAnimationFrame(() => this.autoScrollTick());
+    } else if (speed === 0) {
+      this.stopAutoScroll();
+    }
+  }
+
+  private autoScrollTick() {
+    const list = this.listElement();
+    if (!list || this.draggedIndex === null || this.autoScrollSpeed === 0) {
+      this.stopAutoScroll();
+      return;
+    }
+    list.scrollTop += this.autoScrollSpeed;
+    if (this.autoScrollClientY !== null) {
+      if (this.pointerDragging) {
+        this.pointerOffsetY = this.dragOffsetForY(this.autoScrollClientY);
+      }
+      this.updateDropTarget(this.autoScrollClientY);
+    }
+    this.autoScrollRaf = requestAnimationFrame(() => this.autoScrollTick());
+  }
+
+  private stopAutoScroll() {
+    if (this.autoScrollRaf !== 0) {
+      cancelAnimationFrame(this.autoScrollRaf);
+      this.autoScrollRaf = 0;
+    }
+    this.autoScrollSpeed = 0;
+    this.autoScrollClientY = null;
+  }
+
+  private dropTargetFromY(clientY: number): { index: number; position: 'before' | 'after' } | null {
+    const rows = [...(this.shadowRoot?.querySelectorAll('sonos-media-row') ?? [])];
+    let lastRealIndex: number | null = null;
+    for (let i = 0; i < rows.length; i++) {
+      const realIndex = this.shownIndices.length > 0 ? this.shownIndices[i] : i;
+      if (realIndex === this.draggedIndex) {
+        continue;
+      }
+      const rect = rows[i].getBoundingClientRect();
+      if (clientY < rect.top) {
+        return { index: realIndex, position: 'before' };
+      }
+      if (clientY <= rect.bottom) {
+        return { index: realIndex, position: clientY < rect.top + rect.height / 2 ? 'before' : 'after' };
+      }
+      lastRealIndex = realIndex;
+    }
+    return lastRealIndex !== null ? { index: lastRealIndex, position: 'after' } : null;
+  }
+
+  private onPointerUp(e: PointerEvent) {
+    if (!this.pointerDragging || e.pointerId !== this.activePointerId) {
+      return;
+    }
+    this.activePointerId = null;
+    window.removeEventListener('keydown', this.onDragKeyDown);
+    const moved = Math.abs(this.pointerOffsetY) > 8;
+    if (moved && this.dropIndex !== null && this.dropPosition) {
+      this.onDrop(this.dropIndex, this.dropPosition);
+    } else {
+      this.clearDragState();
+    }
+    this.pointerDragging = false;
+    this.pointerOffsetY = 0;
+    if (moved) {
+      this.suppressNextClick = true;
+      setTimeout(() => {
+        this.suppressNextClick = false;
+      }, 300);
+    }
+  }
+
+  private onPointerCancel(e: PointerEvent) {
+    if (e.pointerId !== this.activePointerId) {
+      return;
+    }
+    window.removeEventListener('keydown', this.onDragKeyDown);
+    this.pointerDragging = false;
+    this.pointerOffsetY = 0;
+    this.activePointerId = null;
+    this.clearDragState();
+  }
+
+  private onKeyboardMove(realIndex: number, direction: -1 | 1) {
+    if (this.operationRunning || this.selectMode || this.selectedIndex < 0) {
+      return;
+    }
+    const toIndex = realIndex + direction;
+    const lastShownIndex = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
+    if (toIndex <= this.selectedIndex || toIndex > lastShownIndex) {
+      return;
+    }
+    // Rows are reused by position, so without this the focused handle
+    // would end up on the song that took the moved song's place, and a
+    // second arrow press would move that song back. Restore focus to
+    // the moved song's handle when the operation settles.
+    this.pendingFocusIndex = toIndex;
+    this.dispatchAction({ type: 'move-to-position', payload: { fromIndex: realIndex, toIndex } });
+  }
+
+  protected updated(changed: PropertyValues): void {
+    if (this.pendingFocusIndex === null || this.operationRunning) {
+      return;
+    }
+    if (!changed.has('operationRunning') && !changed.has('displayItems')) {
+      return;
+    }
+    const realIndex = this.pendingFocusIndex;
+    this.pendingFocusIndex = null;
+    // Only restore focus if it is still on a row in this list; if the
+    // user moved focus elsewhere during the operation, leave it there.
+    if (!(this.shadowRoot?.activeElement instanceof HTMLElement) || this.shadowRoot.activeElement.tagName !== 'SONOS-MEDIA-ROW') {
+      return;
+    }
+    const displayIndex = this.shownIndices.length > 0 ? this.shownIndices.indexOf(realIndex) : realIndex;
+    const row = this.shadowRoot.querySelectorAll('sonos-media-row')[displayIndex];
+    row?.shadowRoot?.querySelector<HTMLElement>('.drag-handle')?.focus();
+  }
+
+  private onDrop(targetIndex: number, position: 'before' | 'after') {
+    if (this.operationRunning || this.draggedIndex === null) {
+      return;
+    }
+    const fromIndex = this.draggedIndex;
+    let toIndex: number;
+    if (targetIndex <= this.selectedIndex) {
+      // Dropping on a played row or the current row puts the item right
+      // after the current one. A played item dragged back lands at the
+      // current index, since removing it shifts the current item down one.
+      toIndex = fromIndex < this.selectedIndex ? this.selectedIndex : this.selectedIndex + 1;
+    } else {
+      // The item lands at the place the user aimed at in the list as
+      // shown — except for an upcoming item dragged down, where the
+      // removal shifts the target row up one: subtracting one there puts
+      // the item immediately before the target row, which is where it
+      // belongs when reordering the upcoming songs. A played item
+      // dragged down is re-queued at the place it was dropped, so it
+      // keeps the shown index (subtracting one there landed it one step
+      // too early). Clamp to the last shown row so dropping after the
+      // last row lands at the end instead of past it.
+      toIndex = position === 'before' ? targetIndex : targetIndex + 1;
+      if (fromIndex > this.selectedIndex && fromIndex < toIndex) {
+        toIndex -= 1;
+      }
+      const lastShown = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
+      toIndex = Math.min(toIndex, lastShown);
+    }
+    if (fromIndex !== toIndex) {
+      this.dispatchAction({ type: 'move-to-position', payload: { fromIndex, toIndex } });
+    }
+    this.clearDragState();
+  }
+
+  private clearDragState() {
+    this.draggedIndex = null;
+    this.dropIndex = null;
+    this.dropPosition = null;
+    this.stopAutoScroll();
   }
 
   private dispatchAction(action: QueueListAction) {

@@ -2,6 +2,7 @@ import { html, LitElement, PropertyValues } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 import Store from '../../model/store';
 import { LibraryFilter, SearchHeaderAction, SearchMediaType, SearchResultItem, SearchViewMode } from './search.types';
+import type { OperationProgress } from '../../types';
 import { MusicAssistantService } from '../../services/music-assistant-service';
 import { cycleLibraryFilter, restoreSearchState, saveSearchState } from './search-utils';
 import { SearchService } from './search-service';
@@ -28,6 +29,7 @@ export class Search extends LitElement {
   @state() private selectMode = false;
   @state() private hasSelection = false;
   @state() private viewMode: SearchViewMode = 'list';
+  @state() private operationProgress: OperationProgress | null = null;
 
   @query('sonos-search-results') private searchResults!: SearchResults;
   @query('sonos-search-bar') private searchBar!: SearchBar;
@@ -131,6 +133,7 @@ export class Search extends LitElement {
             .showRadio=${!this.searchResults?.hasPodcastSelection(this.results)}
             .libraryFilter=${this.libraryFilter}
             .viewMode=${this.viewMode}
+            .operationProgress=${this.operationProgress}
             .store=${this.store}
             @header-action=${this.handleHeaderAction}
           ></sonos-search-header>
@@ -153,6 +156,7 @@ export class Search extends LitElement {
             .massQueueConfigEntryId=${this.massQueueConfigEntryId}
             @browse-collection=${(e: CustomEvent) => (this.browsingItem = e.detail)}
             @has-selection-change=${this.handleSelectionChange}
+            @operation-progress-change=${(e: CustomEvent<OperationProgress | null>) => (this.operationProgress = e.detail)}
             @results-updated=${(e: CustomEvent) => (this.results = e.detail)}
           ></sonos-search-results>
         </div>
@@ -225,7 +229,7 @@ export class Search extends LitElement {
   }
 
   private onKeyDown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && this.selectMode) {
+    if (e.key === 'Escape' && this.selectMode && this.operationProgress === null) {
       this.toggleSelectMode();
     }
   }

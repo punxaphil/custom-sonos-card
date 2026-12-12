@@ -193,6 +193,7 @@ export class SearchHeader extends LitElement {
             @click=${() => this.dispatch({ type: 'toggle-select-mode' })}
             ?selected=${this.selectMode}
             title="Select mode"
+            ?disabled=${this.operationProgress !== null}
           ></sonos-icon-button>
         </div>
       </div>
@@ -209,6 +210,9 @@ export class SearchHeader extends LitElement {
   }
 
   private dispatch(action: SearchHeaderAction) {
+    if (this.operationProgress !== null && (action.type === 'invert-selection' || action.type === 'selection-action' || action.type === 'toggle-select-mode')) {
+      return;
+    }
     this.dispatchEvent(customEvent('header-action', action));
   }
 

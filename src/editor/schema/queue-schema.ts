@@ -23,4 +23,16 @@ export const QUEUE_SCHEMA = [
     name: 'selectedItemTextColor',
     type: 'string',
   },
+  {
+    name: 'showDeleteButton',
+    selector: { boolean: {} },
+  },
+  {
+    name: 'showItemControls',
+    selector: { boolean: {} },
+  },
+  {
+    name: 'twoLineItems',
+    selector: { boolean: {} },
+  },
 ];
