@@ -111,31 +111,6 @@ export default class MediaBrowseService {
     return titles.map((title: string) => ({ title }));
   }
 
-  /**
-   * Sonos favorites are not expandable (can_expand false, opaque FV: ids), so a
-   * favorite playlist cannot be browsed directly. If it is a Spotify playlist,
-   * find the same playlist in the Spotify browse tree by title, which is expandable.
-   */
-  async findSpotifyPlaylist(player: MediaPlayer, title: string): Promise<MediaPlayerItem | null> {
-    try {
-      const root = await browseMediaPlayer(this.hass, player.id);
-      const spotifyApp = root.children?.find((child) => child.media_content_type === 'spotify://library');
-      if (!spotifyApp) {
-        return null;
-      }
-      const library = await browseMediaPlayer(this.hass, player.id, spotifyApp.media_content_id, spotifyApp.media_content_type);
-      const playlistsDir = library.children?.find((child) => child.media_content_type?.includes('current_user_playlists'));
-      if (!playlistsDir) {
-        return null;
-      }
-      const playlists = await browseMediaPlayer(this.hass, player.id, playlistsDir.media_content_id, playlistsDir.media_content_type);
-      return playlists.children?.find((child) => child.title === title && child.can_expand) ?? null;
-    } catch (e) {
-      console.warn('Failed to find Spotify playlist for favorite:', e);
-      return null;
-    }
-  }
-
   public showBrowseMedia(activePlayer: MediaPlayer, element: HTMLElement) {
     const detail = {
       entityId: activePlayer.id,
