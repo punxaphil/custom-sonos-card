@@ -1,6 +1,7 @@
 import { CalculateVolume, CardConfig, MediaPlayerItem, PredefinedGroup } from '../types';
 import HassService from './hass-service';
 import { MediaPlayer } from '../model/media-player';
+import { applyMoveAfterCurrentToModel, planMoveToPositionSteps } from '../sections/queue/queue-move-utils';
 
 export default class MediaControlService {
   private hassService: HassService;
@@ -241,6 +242,28 @@ export default class MediaControlService {
       const removeIndex = index > currentIndex ? index + 1 : index;
       await this.hassService.removeFromQueue(mediaPlayer, removeIndex, item.queueItemId);
     }
+  }
+
+  async moveQueueItemToPosition(mediaPlayer: MediaPlayer, items: MediaPlayerItem[], fromIndex: number, toIndex: number, currentIndex: number) {
+    const steps = planMoveToPositionSteps(items, fromIndex, toIndex, currentIndex);
+    if (steps.length === 0) {
+      return;
+    }
+    const currentItem = items[currentIndex];
+    let model = [...items];
+    for (const item of steps) {
+      const idx = model.indexOf(item);
+      const current = model.indexOf(currentItem);
+      if (idx < 0 || current < 0) {
+        continue;
+      }
+      await this.moveQueueItemAfterCurrent(mediaPlayer, item, idx, current);
+      model = applyMoveAfterCurrentToModel(model, idx, current);
+    }
+  }
+
+  async deleteQueueItem(mediaPlayer: MediaPlayer, index: number, queueItemId?: string) {
+    await this.hassService.removeFromQueue(mediaPlayer, index, queueItemId);
   }
 
   async moveQueueItemsAfterCurrent(

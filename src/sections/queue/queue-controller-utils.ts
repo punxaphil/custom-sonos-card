@@ -1,7 +1,17 @@
 import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent } from '../../utils/utils';
 import { clearSelection, invertSelection, updateSelection } from '../../utils/selection-utils';
-import { clearQueue, deleteSelected, handleItemPlayAction, playSelected, queueSelectedAfterCurrent, queueSelectedAtEnd } from './queue-operations-utils';
+import {
+  clearQueue,
+  deleteItem,
+  deleteSelected,
+  handleItemPlayAction,
+  moveItemToPosition,
+  playSelected,
+  queueItemAfterCurrent,
+  queueSelectedAfterCurrent,
+  queueSelectedAtEnd,
+} from './queue-operations-utils';
 import { applyQueueSearchAction, resolveQueueItemIndex, shouldSwitchToPlayerSection } from './queue-section-utils';
 import type { QueueController } from './queue-controller';
 import type { QueueHeaderAction, QueueListAction, QueueSearchAction } from './queue.types';
@@ -36,6 +46,15 @@ export function handleListAction(ctrl: QueueController, action: QueueListAction)
     return;
   }
   if (action.type === 'queue-item') {
+    void queueItemAfterCurrent(ctrl, action.payload.realIndex);
+    return;
+  }
+  if (action.type === 'move-to-position') {
+    void moveItemToPosition(ctrl, action.payload.fromIndex, action.payload.toIndex);
+    return;
+  }
+  if (action.type === 'delete-item') {
+    void deleteItem(ctrl, action.payload.realIndex);
     return;
   }
   const realIndex = resolveQueueItemIndex(action.payload.displayIndex, ctrl.showOnlyMatches, ctrl.shownIndices);

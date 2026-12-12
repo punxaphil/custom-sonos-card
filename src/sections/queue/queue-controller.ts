@@ -56,14 +56,28 @@ export class QueueController implements ReactiveController {
     return this.host.dispatchEvent(event);
   }
 
+  // While a drag-and-drop move runs, the list shows the optimistic order
+  // (see moveItemToPosition) and server fetches must not clobber it.
+  queueUpdatesPaused = false;
+  // While set, rows do not scroll themselves into view when they become
+  // the selected one, so a drag never moves the list.
+  suppressRowScroll = false;
+  // Selected index override for the optimistic order: the current item's
+  // index shifts when the moved item is reordered around it, and the
+  // store position has not caught up yet.
+  optimisticSelectedIndex: number | null = null;
+
   async scrollToCurrentlyPlaying(): Promise<void> {
     await (this.host as ReactiveControllerHost).updateComplete;
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const row = this.host.shadowRoot?.querySelectorAll('sonos-media-row')[this.selectedQueueIndex];
-    row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async fetchQueue(forceRefresh = false): Promise<void> {
+    if (this.queueUpdatesPaused && !forceRefresh) {
+      return;
+    }
     try {
       this.applyFetchResult(await fetchQueueData(this.store, this.store.activePlayer, forceRefresh, this.lastQueueHash));
     } catch (error) {
@@ -87,7 +101,23 @@ export class QueueController implements ReactiveController {
   }
 
   get selectedQueueIndex(): number {
+    if (this.optimisticSelectedIndex !== null) {
+      return this.optimisticSelectedIndex;
+    }
     return getSelectedQueueIndex(this.activePlayer, this.currentQueueItemId, this.queueItems);
+  }
+
+  // After a drag-and-drop move, the rows have rendered the reconciled
+  // order; only then may the optimistic override and the scroll
+  // suppression go away, so the row that became selected does not scroll
+  // the list.
+  async settleOptimisticMove(): Promise<void> {
+    await (this.host as ReactiveControllerHost).updateComplete;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    this.optimisticSelectedIndex = null;
+    this.suppressRowScroll = false;
+    this.queueUpdatesPaused = false;
+    this.requestUpdate();
   }
 
   get displayItems(): MediaPlayerItem[] {

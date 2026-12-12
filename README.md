@@ -470,6 +470,9 @@ queue:
   itemTextColor: '#ffffff' # Use this to set a custom text color for queue items.
   selectedItemBackgroundColor: '#00ff00' # Use this to set a custom background color for the currently playing queue item.
   selectedItemTextColor: '#000000' # Use this to set a custom text color for the currently playing queue item.
+  showItemControls: true # default is true. Shows a drag handle on upcoming rows (drag to reorder them; already-played songs cannot be dragged), a Play next button on the right in a grey circle (also on played songs, to play one again; greyed out on the song that is already next), and a trash can to delete items after the current one. Drag and drop works with mouse/trackpad and with touch, by dragging from the handle; the list scrolls automatically when a drag is held near the top or bottom edge. Set to false to hide these controls.
+  twoLineItems: true # default is true. Shows queue rows on two lines (title, then artist) with a larger thumbnail. Set to false for one-line rows.
+  showDeleteButton: true # default is true. Shows the trash can on upcoming rows. Only applies when showItemControls is true. Set to false to hide the trash can (removing the setting does not hide it, since it is on by default).
 ```
 
 ### Search Configuration

@@ -2,6 +2,7 @@ import type { EnqueueMode, PlayMenuAction } from '../../types';
 import { delay } from '../../utils/utils';
 import { getParallelBatch, recalculateIndicesAfterDeletion } from '../../utils/batch-operation-utils';
 import type { QueueController } from './queue-controller';
+import { applyMoveToPositionToModel } from './queue-move-utils';
 
 const QUEUE_REFRESH_DELAY_MS = 500;
 
@@ -120,6 +121,69 @@ export async function handleItemPlayAction(ctrl: QueueController, itemIndex: num
     return;
   }
   await ctrl.store.mediaControlService.playMedia(ctrl.activePlayer, item, action.enqueue as 'add' | 'replace');
+}
+
+export async function queueItemAfterCurrent(ctrl: QueueController, index: number): Promise<void> {
+  const item = ctrl.queueItems[index];
+  if (!item) {
+    return;
+  }
+  ctrl.operationProgress = { current: 0, total: 1, label: 'Moving' };
+  ctrl.requestUpdate();
+  try {
+    await ctrl.store.mediaControlService.moveQueueItemAfterCurrent(ctrl.activePlayer, item, index, ctrl.selectedQueueIndex);
+  } finally {
+    resetOperationState(ctrl);
+    await refreshAfterOperation(ctrl, true);
+  }
+}
+
+export async function moveItemToPosition(ctrl: QueueController, fromIndex: number, toIndex: number): Promise<void> {
+  // Optimistic update: the moved item appears at the drop position at
+  // once, instead of only after the move has run and the queue has been
+  // read back. The service gets the pre-move items and indices, since the
+  // optimistic order no longer matches them. The server result replaces
+  // the optimistic order when the move settles, so a failed or partial
+  // move never leaves a wrong order behind.
+  const itemsBeforeMove = ctrl.queueItems;
+  const currentIndex = ctrl.selectedQueueIndex;
+  const currentItem = itemsBeforeMove[currentIndex];
+  ctrl.queueItems = applyMoveToPositionToModel(itemsBeforeMove, fromIndex, toIndex, currentIndex);
+  // The reconcile fetch compares the server order against this hash, so it
+  // must describe the optimistic order: otherwise a failed move whose
+  // server order matches the pre-move order would never revert.
+  ctrl.lastQueueHash = ctrl.queueItems.map((item) => item.title).join('|');
+  ctrl.optimisticSelectedIndex = currentItem ? ctrl.queueItems.indexOf(currentItem) : null;
+  ctrl.queueUpdatesPaused = true;
+  ctrl.suppressRowScroll = true;
+  ctrl.operationProgress = { current: 0, total: 1, label: 'Moving' };
+  ctrl.requestUpdate();
+  try {
+    await ctrl.store.mediaControlService.moveQueueItemToPosition(ctrl.activePlayer, itemsBeforeMove, fromIndex, toIndex, currentIndex);
+  } catch (e) {
+    console.warn('Error moving queue item', e);
+  } finally {
+    resetOperationState(ctrl);
+    // No scrolling after a drag: the list stays exactly where the user
+    // left it.
+    await refreshAfterOperation(ctrl, false);
+    await ctrl.settleOptimisticMove();
+  }
+}
+
+export async function deleteItem(ctrl: QueueController, index: number): Promise<void> {
+  const item = ctrl.queueItems[index];
+  if (!item) {
+    return;
+  }
+  ctrl.operationProgress = { current: 0, total: 1, label: 'Deleting' };
+  ctrl.requestUpdate();
+  try {
+    await ctrl.store.mediaControlService.deleteQueueItem(ctrl.activePlayer, index, item.queueItemId);
+  } finally {
+    resetOperationState(ctrl);
+    await refreshAfterOperation(ctrl);
+  }
 }
 
 export async function clearQueue(ctrl: QueueController): Promise<void> {

@@ -2,7 +2,7 @@ import { html, LitElement, PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import Store from '../../model/store';
 import { listStyle, MEDIA_ITEM_SELECTED } from '../../constants';
-import { customEvent } from '../../utils/utils';
+import { customEvent, delay } from '../../utils/utils';
 import '../../components/operation-overlay';
 import './queue-header';
 import './queue-list';
@@ -12,6 +12,7 @@ import type { QueueList } from './queue-list';
 import { clearSelection, invertSelection, updateSelection } from '../../utils/selection-utils';
 import { queueStyles } from './styles';
 import { queueAfterCurrent, queueSelectedAfterCurrent, playSelected, deleteSelected } from './queue-sonos-utils';
+import { applyMoveToPositionToModel } from './queue-move-utils';
 
 export class QueueSonos extends LitElement {
   @property() store!: Store;
@@ -26,6 +27,18 @@ export class QueueSonos extends LitElement {
   @state() private operationProgress: OperationProgress | null = null;
   @state() private cancelOperation = false;
   private lastQueueHash = '';
+  // While a drag-and-drop move runs, Sonos pushes state updates that would
+  // otherwise re-render the list with intermediate queue orders, making the
+  // rows jump around. Queue updates stay paused until the move has finished
+  // and the queue has settled, so the list updates once to the final order.
+  private queueUpdatesPaused = false;
+  // While set, rows do not scroll themselves into view when they become
+  // the selected one, so a drag never moves the list.
+  private suppressRowScroll = false;
+  // Selected index override for the optimistic order: the current item's
+  // index shifts when the moved item is reordered around it, and the
+  // store position has not caught up yet.
+  private optimisticSelectedIndex: number | null = null;
 
   private get queueTitle(): string {
     if (this.store.config.queue?.title) {
@@ -51,6 +64,9 @@ export class QueueSonos extends LitElement {
   }
 
   private async fetchQueue() {
+    if (this.queueUpdatesPaused) {
+      return;
+    }
     try {
       const queue = await this.store.hassService.getQueue(this.store.activePlayer);
       const hash = queue.map((item) => item.title).join('|');
@@ -89,9 +105,11 @@ export class QueueSonos extends LitElement {
         <sonos-queue-list
           .loading=${this.loading}
           .searchExpanded=${this.searchExpanded}
-          .selectedIndex=${this.selectedQueueIndex}
+          .selectedIndex=${this.optimisticSelectedIndex ?? this.selectedQueueIndex}
           .searchHighlightIndex=${this.searchHighlightIndex}
           .selectMode=${this.selectMode}
+          .operationRunning=${operationRunning}
+          .suppressScrollToSelected=${this.suppressRowScroll}
           .showQueueButton=${!this.selectMode}
           .store=${this.store}
           .displayItems=${this.displayItems}
@@ -137,8 +155,68 @@ export class QueueSonos extends LitElement {
       this.selectedIndices = updateSelection(this.selectedIndices, a.payload.realIndex, a.payload.checked);
     } else if (a.type === 'queue-item') {
       this.handleQueueItem(a.payload.realIndex);
+    } else if (a.type === 'move-to-position') {
+      void this.handleMoveToPosition(a.payload.fromIndex, a.payload.toIndex);
+    } else if (a.type === 'delete-item') {
+      void this.handleDeleteItem(a.payload.realIndex);
     }
   };
+
+  private async handleMoveToPosition(fromIndex: number, toIndex: number) {
+    // Optimistic update: the moved item appears at the drop position at
+    // once, instead of only after the Sonos move has run and the queue
+    // has been read back. The service gets the pre-move items and index,
+    // since the optimistic order no longer matches them. The server
+    // result replaces the optimistic order when the move settles, so a
+    // failed or partial move never leaves a wrong order behind.
+    const itemsBeforeMove = this.queueItems;
+    const currentIndex = this.selectedQueueIndex;
+    const currentItem = itemsBeforeMove[currentIndex];
+    this.queueItems = applyMoveToPositionToModel(itemsBeforeMove, fromIndex, toIndex, currentIndex);
+    // The reconcile fetch compares the server order against this hash, so
+    // it must describe the optimistic order: otherwise a failed move
+    // whose server order matches the pre-move order would never revert.
+    this.lastQueueHash = this.queueItems.map((item) => item.title).join('|');
+    this.optimisticSelectedIndex = currentItem ? this.queueItems.indexOf(currentItem) : null;
+    this.suppressRowScroll = true;
+    this.queueUpdatesPaused = true;
+    this.operationProgress = { current: 0, total: 1, label: 'Moving' };
+    try {
+      await this.store.mediaControlService.moveQueueItemToPosition(this.store.activePlayer, itemsBeforeMove, fromIndex, toIndex, currentIndex);
+      // Let the Sonos queue settle before reading it back, so the list
+      // updates once to the final order instead of jumping through
+      // intermediate states.
+      await delay(1000);
+    } catch (e) {
+      console.warn('Error moving queue item', e);
+    } finally {
+      this.operationProgress = null;
+      this.queueUpdatesPaused = false;
+    }
+    // Deliberately no scrolling here: the list stays exactly where the
+    // user left it after the drag.
+    await this.fetchQueue();
+    // Only once the rows have rendered the reconciled order may the
+    // optimistic override and the scroll suppression go away, so the row
+    // that became selected does not scroll the list.
+    await this.updateComplete;
+    const list = this.shadowRoot?.querySelector<QueueList>('sonos-queue-list');
+    await list?.updateComplete;
+    await new Promise((r) => requestAnimationFrame(r));
+    this.optimisticSelectedIndex = null;
+    this.suppressRowScroll = false;
+  }
+
+  private async handleDeleteItem(index: number) {
+    this.operationProgress = { current: 0, total: 1, label: 'Deleting' };
+    try {
+      const item = this.queueItems[index];
+      await this.store.mediaControlService.deleteQueueItem(this.store.activePlayer, index, item?.queueItemId);
+    } finally {
+      this.operationProgress = null;
+    }
+    await this.fetchQueue();
+  }
 
   private progressSetter = (p: OperationProgress | null) => (this.operationProgress = p);
   private cancelChecker = () => this.cancelOperation;
