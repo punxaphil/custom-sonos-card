@@ -33,11 +33,13 @@ export function getDisplayItems(showOnlyMatches: boolean, shownIndices: number[]
 }
 
 export function shouldShowConfigMessage(store: Store, activePlayer: MediaPlayer): boolean {
-  return store.config.entityPlatform !== 'music_assistant' && activePlayer.attributes.media_playlist === 'Music Assistant';
+  const isMusicAssistant = store.config.entityPlatform === 'music_assistant' || activePlayer.attributes.platform === 'music_assistant';
+  return !isMusicAssistant && activePlayer.attributes.media_playlist === 'Music Assistant';
 }
 
 export function queueNotManagedByMusicAssistant(store: Store, activePlayer: MediaPlayer): boolean {
-  return store.config.entityPlatform === 'music_assistant' && activePlayer.attributes.active_queue == null;
+  const isMusicAssistant = store.config.entityPlatform === 'music_assistant' || activePlayer.attributes.platform === 'music_assistant';
+  return isMusicAssistant && activePlayer.attributes.active_queue == null;
 }
 
 export function resolveQueueItemIndex(displayIndex: number, showOnlyMatches: boolean, shownIndices: number[]): number {

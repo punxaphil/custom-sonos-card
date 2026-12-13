@@ -492,6 +492,7 @@ search:
   showOnlyMediaTypes: # Whitelist: only show and search these media types (track, artist, album, playlist, radio, podcast). Leave out for all.
     - track
     - album
+  twoLineItems: true # default is false. Show search results (and album/playlist tracks) in two lines with larger thumbnails, like the queue.
   showProvider: true # default is false. Show which music provider (Spotify, YouTube Music, ...) each search result comes from.
   defaultViewMode: grid # default is list. Default search results view: list or grid (thumbnails).
   gridColumns: 4 # default is 4. Number of columns in grid view.

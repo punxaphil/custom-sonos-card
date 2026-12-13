@@ -79,7 +79,16 @@ export class SearchBrowseView extends LitElement {
             (browseItem) => browseItem.uri,
             (browseItem, index) => {
               const mediaPlayerItem = toMediaPlayerItem(browseItem);
-              return html` <sonos-media-row @click=${() => this.onBrowseItemClick(index)} .item=${mediaPlayerItem} .store=${this.store}></sonos-media-row> `;
+              const twoLine = this.store.config.search?.twoLineItems ?? false;
+              return html`
+                <sonos-media-row
+                  @click=${() => this.onBrowseItemClick(index)}
+                  .item=${twoLine ? { ...mediaPlayerItem, title: browseItem.title } : mediaPlayerItem}
+                  .twoLine=${twoLine}
+                  .subtitle=${browseItem.subtitle ?? ''}
+                  .store=${this.store}
+                ></sonos-media-row>
+              `;
             },
           )}
         </ha-list-base>

@@ -47,6 +47,11 @@ export const SEARCH_SCHEMA = [
     help: 'Only show and search these media types. Leave empty for all.',
   },
   {
+    name: 'twoLineItems',
+    selector: { boolean: {} },
+    help: 'Show search results in two lines with larger thumbnails',
+  },
+  {
     name: 'showProvider',
     selector: { boolean: {} },
     help: 'Show which music provider each search result comes from',
