@@ -58,6 +58,14 @@ export default class HassService {
     });
   }
 
+  /**
+   * Subscribe to a template and get pushed results whenever the entities it
+   * reads change. Returns an unsubscribe function.
+   */
+  subscribeTemplate<T>(template: string, onResult: (result: T) => void): Promise<() => void> {
+    return this.hass.connection.subscribeMessage<TemplateResult<T>>((response) => onResult(response.result), { type: 'render_template', template });
+  }
+
   async getRelatedEntities(player: MediaPlayer, ...entityTypes: string[]) {
     const template = `{{ device_entities(device_id('${player.id}')) }}`;
     const result = await this.renderTemplate<string[]>(template, []);
