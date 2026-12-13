@@ -86,7 +86,7 @@ export class SearchResults extends LitElement {
               return html`
                 <sonos-media-row
                   @click=${() => this.onItemClick(index)}
-                  .item=${mediaPlayerItem}
+                  .item=${this.store.config.search?.twoLineItems ? { ...mediaPlayerItem, title: item.title } : mediaPlayerItem}
                   .showCheckbox=${this.selectMode}
                   .checked=${this.selectedIndices.has(index)}
                   .isFavorite=${item.favorite ?? null}
@@ -97,6 +97,8 @@ export class SearchResults extends LitElement {
                   @checkbox-change=${(e: CustomEvent) => this.onCheckboxChange(index, e.detail.checked)}
                   @favorite-toggle=${() => this.toggleItemState(index, 'favorite')}
                   @library-toggle=${() => this.toggleItemState(index, 'library')}
+                  .twoLine=${this.store.config.search?.twoLineItems ?? false}
+                  .subtitle=${item.subtitle}
                   .providerLabel=${this.store.config.search?.showProvider ? providerLabel(item.provider) : undefined}
                   .store=${this.store}
                 ></sonos-media-row>

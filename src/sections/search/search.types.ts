@@ -36,6 +36,7 @@ export interface SearchConfig {
   defaultMediaType?: SearchMediaType;
   showOnlyMediaTypes?: SearchMediaType[];
   showProvider?: boolean;
+  twoLineItems?: boolean;
   searchLimit?: number;
   title?: string;
   hideActivePlayerName?: boolean;
