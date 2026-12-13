@@ -13,6 +13,8 @@ export class Player extends LitElement {
   @state() private resolvedImageUrl?: string;
   @state() private imageLoaded = false;
   private lastTemplateUrl?: string;
+  private templateUnsubscribe?: () => void;
+  private templateGeneration = 0;
   private lastCheckedImageUrl?: string;
 
   render() {
@@ -81,17 +83,62 @@ export class Player extends LitElement {
     img.src = imageUrl;
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    this.requestUpdate();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.unsubscribeTemplate();
+  }
+
+  private unsubscribeTemplate() {
+    this.templateGeneration++;
+    this.templateUnsubscribe?.();
+    this.templateUnsubscribe = undefined;
+    this.lastTemplateUrl = undefined;
+  }
+
   private resolveTemplateImageUrlIfNeeded() {
+    if (!this.isConnected) {
+      return;
+    }
     const override = findArtworkOverride(this.store, this.store.activePlayer.attributes.entity_picture);
     const templateUrl = override?.imageUrl?.includes('{{') ? override.imageUrl : undefined;
-    if (templateUrl && this.lastTemplateUrl !== templateUrl) {
-      this.lastTemplateUrl = templateUrl;
-      this.store.hassService.renderTemplate<string>(templateUrl, '').then((result) => {
-        this.resolvedImageUrl = result;
-      });
-    } else if (!templateUrl) {
-      this.lastTemplateUrl = undefined;
-      this.resolvedImageUrl = undefined;
+    if (!templateUrl) {
+      if (this.lastTemplateUrl !== undefined) {
+        this.unsubscribeTemplate();
+        this.resolvedImageUrl = undefined;
+      }
+      return;
     }
+    if (this.lastTemplateUrl === templateUrl) {
+      return;
+    }
+    // Keep the render_template subscription open while this override is
+    // active so the artwork follows the entities the template reads,
+    // instead of rendering once and keeping the first result (#909).
+    this.unsubscribeTemplate();
+    this.lastTemplateUrl = templateUrl;
+    const generation = this.templateGeneration;
+    this.store.hassService
+      .subscribeTemplate<string>(templateUrl, (result) => {
+        if (generation === this.templateGeneration && this.lastTemplateUrl === templateUrl) {
+          this.resolvedImageUrl = result;
+        }
+      })
+      .then((unsubscribe) => {
+        if (generation === this.templateGeneration && this.lastTemplateUrl === templateUrl) {
+          this.templateUnsubscribe = unsubscribe;
+        } else {
+          unsubscribe();
+        }
+      })
+      .catch(() => {
+        if (generation === this.templateGeneration) {
+          this.resolvedImageUrl = undefined;
+        }
+      });
   }
 }
