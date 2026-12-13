@@ -54,7 +54,7 @@ class MediaRow extends LitElement {
       '--queue-item-text-color': textColor,
       '--row-height': listItemHeight ? `${listItemHeight}rem` : this.twoLine ? '3.5rem' : undefined,
     });
-    const parsedTitle = this.twoLine ? parseQueueTitle(this.item.title) : null;
+    const parsedTitle = this.twoLine && this.subtitle === undefined ? parseQueueTitle(this.item.title) : null;
     const hasBadges = this.showFavoriteBadge || this.showLibraryBadge || this.isFavorite !== null || this.isInLibrary !== null;
     const showClickableHeart = this.isFavorite !== null;
     const showClickableLibrary = this.isInLibrary !== null;
@@ -112,7 +112,7 @@ class MediaRow extends LitElement {
         <ha-list-item-button aria-current=${this.selected}>
           <div class="row" slot="headline">
             ${
-              this.twoLine && parsedTitle
+              this.twoLine
                 ? html`
                     ${
                       this.item.thumbnail
@@ -120,8 +120,8 @@ class MediaRow extends LitElement {
                         : html`<div class="thumbnail large placeholder"><ha-svg-icon .path=${mdiMusicNote}></ha-svg-icon></div>`
                     }
                     <div class="two-line">
-                      <div class="queue-title">${this.subtitle ? this.item.title : parsedTitle.title}</div>
-                      <div class="queue-artist" ?hidden=${!(this.subtitle || parsedTitle.artist)}>${this.subtitle || parsedTitle.artist}</div>
+                      <div class="queue-title">${this.subtitle !== undefined ? this.item.title : parsedTitle?.title}</div>
+                      <div class="queue-artist" ?hidden=${!(this.subtitle || parsedTitle?.artist)}>${this.subtitle || parsedTitle?.artist}</div>
                     </div>
                   `
                 : renderFavoritesItem(this.item)

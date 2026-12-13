@@ -85,7 +85,7 @@ export class SearchBrowseView extends LitElement {
                   @click=${() => this.onBrowseItemClick(index)}
                   .item=${twoLine ? { ...mediaPlayerItem, title: browseItem.title } : mediaPlayerItem}
                   .twoLine=${twoLine}
-                  .subtitle=${browseItem.subtitle}
+                  .subtitle=${browseItem.subtitle ?? ''}
                   .store=${this.store}
                 ></sonos-media-row>
               `;

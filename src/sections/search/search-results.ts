@@ -98,7 +98,7 @@ export class SearchResults extends LitElement {
                   @favorite-toggle=${() => this.toggleItemState(index, 'favorite')}
                   @library-toggle=${() => this.toggleItemState(index, 'library')}
                   .twoLine=${this.store.config.search?.twoLineItems ?? false}
-                  .subtitle=${item.subtitle}
+                  .subtitle=${item.subtitle ?? ''}
                   .providerLabel=${this.store.config.search?.showProvider ? providerLabel(item.provider) : undefined}
                   .store=${this.store}
                 ></sonos-media-row>
