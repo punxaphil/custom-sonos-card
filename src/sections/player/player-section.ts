@@ -83,6 +83,11 @@ export class Player extends LitElement {
     img.src = imageUrl;
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    this.requestUpdate();
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
     this.unsubscribeTemplate();
@@ -96,6 +101,9 @@ export class Player extends LitElement {
   }
 
   private resolveTemplateImageUrlIfNeeded() {
+    if (!this.isConnected) {
+      return;
+    }
     const override = findArtworkOverride(this.store, this.store.activePlayer.attributes.entity_picture);
     const templateUrl = override?.imageUrl?.includes('{{') ? override.imageUrl : undefined;
     if (!templateUrl) {

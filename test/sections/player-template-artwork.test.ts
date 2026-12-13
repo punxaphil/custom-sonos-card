@@ -1,5 +1,9 @@
 import { LitElement } from 'lit';
 import { afterEach, expect, it, vi } from 'vitest';
+vi.mock('../../src/sections/player/player-header', () => ({}));
+vi.mock('../../src/sections/player/player-controls', () => ({}));
+vi.mock('../../src/sections/player/player-progress', () => ({}));
+vi.mock('../../src/components/volume', () => ({}));
 import { Player } from '../../src/sections/player/player-section';
 
 if (!customElements.get('sonos-player')) {
@@ -34,7 +38,13 @@ it('keeps the template subscription open and follows pushed artwork results', as
         mediaArtworkOverrides: [{ mediaAlbumNameEquals: 'My Radio', imageUrl: "{{ state_attr('sensor.radio', 'entity_picture') }}" }],
       },
     },
-    activePlayer: { id: 'media_player.kok', attributes: { media_album_name: 'My Radio', entity_picture: '/local/radio.png' } },
+    activePlayer: {
+      id: 'media_player.kok',
+      members: [],
+      isPlaying: () => false,
+      isPaused: () => true,
+      attributes: { media_album_name: 'My Radio', entity_picture: '/local/radio.png', volume_level: 0.5 },
+    },
     hassService: { subscribeTemplate },
   };
   document.body.append(el);
