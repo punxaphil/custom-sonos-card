@@ -49,7 +49,7 @@ function getValueFromKeyIgnoreSpecialChars(customFavoriteThumbnails: CustomFavor
 
 function getThumbnail(mediaItem: MediaPlayerItem, config: CardConfig, itemsWithImage: boolean) {
   const favoritesConfig = config.mediaBrowser?.favorites ?? {};
-  const overrides = config.player?.mediaArtworkOverrides;
+  const overrides = config.player?.artwork?.overrides;
   const artworkOverride = overrides
     ? findMatchingOverride(overrides, { media_title: mediaItem.title, media_content_id: mediaItem.media_content_id }, mediaItem.thumbnail)
     : undefined;

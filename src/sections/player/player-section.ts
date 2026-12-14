@@ -21,18 +21,14 @@ export class Player extends LitElement {
   render() {
     this.resolveTemplateImageUrlIfNeeded();
     this.preloadImageIfNeeded();
-    const {
-      artworkAsBackgroundBlur: blurAmount = 0,
-      artworkAsBackground: artworkAsBackgroundConfig,
-      controlsAndHeaderBackgroundOpacity: backgroundOpacity = 0.9,
-      backgroundOverlayColor: overlayColor,
-      hideArtwork: hideArtworkConfig,
-      controlsMargin,
-      hideHeader,
-      hideControls,
-    } = this.store.config.player ?? {};
+    const { artwork, controlsMargin, hideHeader, hideControls } = this.store.config.player ?? {};
+    const backgroundConfig = typeof artwork?.background === 'object' ? artwork.background : {};
+    const blurAmount = backgroundConfig.blur ?? 0;
+    const backgroundOpacity = backgroundConfig.overlayOpacity ?? 0.9;
+    const overlayColor = backgroundConfig.overlayColor;
+    const hideArtworkConfig = artwork?.hide;
     const hasRealArtwork = getArtworkImage(this.store, this.resolvedImageUrl).entityImage && this.imageLoaded;
-    const artworkAsBackground = (!!artworkAsBackgroundConfig || blurAmount > 0) && hasRealArtwork;
+    const artworkAsBackground = (!!artwork?.background || blurAmount > 0) && hasRealArtwork;
     const opacityStyle = `--background-opacity: ${backgroundOpacity}${overlayColor ? `; --background-overlay-color: ${overlayColor}` : ''}`;
     const containerStyle = artworkAsBackground
       ? blurAmount > 0
@@ -40,12 +36,11 @@ export class Player extends LitElement {
         : `${getBackgroundImage(this.store, this.imageLoaded, this.resolvedImageUrl)}; ${opacityStyle}`
       : '';
     const hideArtwork = (artworkAsBackground && !blurAmount) || !!hideArtworkConfig;
-    const artworkBackgroundConfig = typeof artworkAsBackgroundConfig === 'object' ? artworkAsBackgroundConfig : {};
-    const coverCard = !!artworkBackgroundConfig.coverCard && artworkAsBackground;
+    const coverCard = !!backgroundConfig.overlayCoverCard && artworkAsBackground;
     const controlsMarginStyle = controlsMargin && !coverCard ? `margin: ${controlsMargin}` : '';
     const sections = this.store.config.sections;
     const showFooter = !sections || sections.length > 1;
-    const extendToFooter = !!artworkBackgroundConfig.extendToFooter && artworkAsBackground && showFooter;
+    const extendToFooter = !!backgroundConfig.extendToFooter && artworkAsBackground && showFooter;
     const footerHeight = this.store.config.footerHeight || 5;
     const containerClass = ['container', blurAmount > 0 ? 'blurred-background' : '', coverCard ? 'cover-card' : '', extendToFooter ? 'extend-to-footer' : '']
       .filter(Boolean)

@@ -13,6 +13,7 @@ import { ACTIVE_PLAYER_EVENT, CALL_MEDIA_DONE, CALL_MEDIA_STARTED } from './cons
 import { when } from 'lit/directives/when.js';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { cardDoesNotContainAllSections, getHeight, getWidth, isQueueSupported, isSonosCard } from './utils/utils';
+import { normalizePlayerConfig } from './utils/player-config';
 
 const { GROUPING, GROUPS, MEDIA_BROWSER, PLAYER, VOLUMES, QUEUE, SEARCH } = Section;
 const TITLE_HEIGHT = 2;
@@ -206,11 +207,11 @@ export class Card extends LitElement {
   }
 
   footerStyle(height: number) {
-    const artworkAsBackground = this.config.player?.artworkAsBackground;
-    const coverCard = typeof artworkAsBackground === 'object' && !!artworkAsBackground.coverCard;
+    const background = this.config.player?.artwork?.background;
+    const coverCard = typeof background === 'object' && !!background.overlayCoverCard;
     const extendToFooter = this.section === PLAYER && this.artworkBackgroundExtended && !coverCard;
-    const opacity = this.config.player?.controlsAndHeaderBackgroundOpacity ?? 0.9;
-    const overlayColor = this.config.player?.backgroundOverlayColor;
+    const opacity = (typeof background === 'object' ? background.overlayOpacity : undefined) ?? 0.9;
+    const overlayColor = typeof background === 'object' ? background.overlayColor : undefined;
     return styleMap({
       height: `${height}rem`,
       padding: '0 1rem',
@@ -231,6 +232,7 @@ export class Card extends LitElement {
 
   setConfig(config: CardConfig) {
     const newConfig = JSON.parse(JSON.stringify(config));
+    newConfig.player = normalizePlayerConfig(newConfig.player);
     for (const [key, value] of Object.entries(newConfig)) {
       if (Array.isArray(value) && value.length === 0) {
         delete newConfig[key];

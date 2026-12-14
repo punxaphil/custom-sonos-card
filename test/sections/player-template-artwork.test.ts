@@ -35,7 +35,7 @@ it('keeps the template subscription open and follows pushed artwork results', as
   el.store = {
     config: {
       player: {
-        mediaArtworkOverrides: [{ mediaAlbumNameEquals: 'My Radio', imageUrl: "{{ state_attr('sensor.radio', 'entity_picture') }}" }],
+        artwork: { overrides: [{ mediaAlbumNameEquals: 'My Radio', imageUrl: "{{ state_attr('sensor.radio', 'entity_picture') }}" }] },
       },
     },
     activePlayer: {

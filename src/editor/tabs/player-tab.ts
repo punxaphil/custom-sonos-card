@@ -4,6 +4,7 @@ import { mdiPen, mdiPlus } from '@mdi/js';
 import { BaseEditor } from '../base-editor';
 import { PLAYER_SCHEMA } from '../schema/player-schema';
 import { MediaArtworkOverride } from '../../types';
+import { normalizePlayerConfig } from '../../utils/player-config';
 import './artwork-override-editor';
 
 class PlayerTab extends BaseEditor {
@@ -40,7 +41,7 @@ class PlayerTab extends BaseEditor {
   };
 
   private renderArtworkOverridesList() {
-    const items = this.config.player?.mediaArtworkOverrides;
+    const items = normalizePlayerConfig(this.config.player)?.artwork?.overrides;
     return html`
       <ha-control-button-group>
         ${items?.map(

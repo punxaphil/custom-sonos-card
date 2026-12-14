@@ -28,7 +28,7 @@ async function renderPlayer(playerConfig: Record<string, unknown>) {
   );
   const el = document.createElement('sonos-player') as LitElement & { store: unknown };
   el.store = {
-    config: { player: { artworkAsBackground: playerConfig.artworkAsBackground ?? true } },
+    config: { player: { artwork: { background: playerConfig.background ?? true } } },
     activePlayer: {
       id: 'media_player.kok',
       members: [],
@@ -46,7 +46,7 @@ async function renderPlayer(playerConfig: Record<string, unknown>) {
 }
 
 it('applies cover-card and extend-to-footer classes when opted in', async () => {
-  const container = await renderPlayer({ artworkAsBackground: { coverCard: true, extendToFooter: true } });
+  const container = await renderPlayer({ background: { overlayCoverCard: true, extendToFooter: true } });
   expect(container.classList.contains('cover-card')).toBe(true);
   expect(container.classList.contains('extend-to-footer')).toBe(true);
   expect(container.getAttribute('style')).toContain('--footer-height: 5rem');
