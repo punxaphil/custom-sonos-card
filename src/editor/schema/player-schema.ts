@@ -34,16 +34,6 @@ export const PLAYER_SCHEMA = [
     selector: { number: { min: 0, max: 1, step: 0.1 } },
   },
   {
-    name: 'controlsAndHeaderFullWidthBackground',
-    selector: { boolean: {} },
-    help: 'Header and controls backgrounds span the full card width instead of floating boxes when artworkAsBackground is enabled',
-  },
-  {
-    name: 'extendArtworkBackgroundToFooter',
-    selector: { boolean: {} },
-    help: 'Artwork background continues behind the footer menu when artworkAsBackground is enabled',
-  },
-  {
     name: 'controlsColor',
     type: 'string',
     help: 'Color for player control icons (e.g., pink, #ff69b4)',

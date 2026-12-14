@@ -28,7 +28,7 @@ async function renderPlayer(playerConfig: Record<string, unknown>) {
   );
   const el = document.createElement('sonos-player') as LitElement & { store: unknown };
   el.store = {
-    config: { player: { artworkAsBackground: true, ...playerConfig } },
+    config: { player: { artworkAsBackground: playerConfig.artworkAsBackground ?? true } },
     activePlayer: {
       id: 'media_player.kok',
       members: [],
@@ -46,7 +46,7 @@ async function renderPlayer(playerConfig: Record<string, unknown>) {
 }
 
 it('applies full-width and extend-to-footer classes when opted in', async () => {
-  const container = await renderPlayer({ controlsAndHeaderFullWidthBackground: true, extendArtworkBackgroundToFooter: true });
+  const container = await renderPlayer({ artworkAsBackground: { controlsAndHeaderFullWidthBackground: true, extendToFooter: true } });
   expect(container.classList.contains('full-width-background')).toBe(true);
   expect(container.classList.contains('extend-to-footer')).toBe(true);
   expect(container.getAttribute('style')).toContain('--footer-height: 5rem');

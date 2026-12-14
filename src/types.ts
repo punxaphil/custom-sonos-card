@@ -55,16 +55,19 @@ interface StyleConfig {
   borderRadius?: string;
 }
 
+export interface ArtworkAsBackgroundConfig {
+  controlsAndHeaderFullWidthBackground?: boolean;
+  extendToFooter?: boolean;
+}
+
 export interface PlayerConfig {
-  artworkAsBackground?: boolean;
+  artworkAsBackground?: boolean | ArtworkAsBackgroundConfig;
   artworkAsBackgroundBlur?: number;
   artworkBorderRadius?: number;
   artworkHostname?: string;
   artworkMinHeight?: number;
   backgroundOverlayColor?: string;
   controlsAndHeaderBackgroundOpacity?: number;
-  controlsAndHeaderFullWidthBackground?: boolean;
-  extendArtworkBackgroundToFooter?: boolean;
   controlsColor?: string;
   controlsLargeIcons?: boolean;
   controlsMargin?: string;

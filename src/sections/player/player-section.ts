@@ -26,8 +26,6 @@ export class Player extends LitElement {
       controlsAndHeaderBackgroundOpacity: backgroundOpacity = 0.9,
       backgroundOverlayColor: overlayColor,
       hideArtwork: hideArtworkConfig,
-      controlsAndHeaderFullWidthBackground,
-      extendArtworkBackgroundToFooter,
       controlsMargin,
       hideHeader,
       hideControls,
@@ -41,11 +39,12 @@ export class Player extends LitElement {
         : `${getBackgroundImage(this.store, this.imageLoaded, this.resolvedImageUrl)}; ${opacityStyle}`
       : '';
     const hideArtwork = (artworkAsBackground && !blurAmount) || !!hideArtworkConfig;
-    const controlsMarginStyle = controlsMargin && !controlsAndHeaderFullWidthBackground ? `margin: ${controlsMargin}` : '';
-    const fullWidth = !!controlsAndHeaderFullWidthBackground && artworkAsBackground;
+    const artworkBackgroundConfig = typeof artworkAsBackgroundConfig === 'object' ? artworkAsBackgroundConfig : {};
+    const controlsMarginStyle = controlsMargin && !artworkBackgroundConfig.controlsAndHeaderFullWidthBackground ? `margin: ${controlsMargin}` : '';
+    const fullWidth = !!artworkBackgroundConfig.controlsAndHeaderFullWidthBackground && artworkAsBackground;
     const sections = this.store.config.sections;
     const showFooter = !sections || sections.length > 1;
-    const extendToFooter = !!extendArtworkBackgroundToFooter && artworkAsBackground && showFooter;
+    const extendToFooter = !!artworkBackgroundConfig.extendToFooter && artworkAsBackground && showFooter;
     const footerHeight = this.store.config.footerHeight || 5;
     const containerClass = [
       'container',

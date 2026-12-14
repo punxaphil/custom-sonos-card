@@ -261,7 +261,10 @@ The existing `entityNameRegexToReplace` and `entityNameReplacement` options appl
 ```yaml
 player:
   hideHeader: true # default is false. Hides the player header (entity name, song, album, progress).
-  artworkAsBackground: true # default is false. Will show the artwork as background for the player section.
+  artworkAsBackground: true # default is false. Will show the artwork as background for the player section. Can also be an object with the two options below.
+  # artworkAsBackground:
+  #   controlsAndHeaderFullWidthBackground: true # default is false. Header and controls backgrounds span the full card width instead of floating boxes.
+  #   extendToFooter: true # default is false. The artwork background continues behind the footer menu, and the section buttons get the same overlay background as the header and controls.
   artworkAsBackgroundBlur: 10 # default is 0 (no blur). Adds a blur effect to the background artwork and shows the normal artwork on top. Higher values = more blur. Creates a modern look similar to Apple Music. Implies artworkAsBackground.
   artworkBorderRadius: 10 # default is 0. Adds a border radius to the player artwork in pixels.
   artworkHostname: http://192.168.0.59:8123 #default is ''. Usually not needed, but depending on your setup your device might not be able to access the artwork on the default host. One example where it could be needed is if you cast the dashboard with Google Cast.
@@ -316,8 +319,6 @@ player:
       imageUrl: '{{ states("sensor.my_cover_image_entity") }}'
   backgroundOverlayColor: 'rgba(0,0,0, 0.3)' # When artworkAsBackground is true, this sets the background overlay color for controls and header.
   controlsAndHeaderBackgroundOpacity: 0.7 # default is 0.9. Adjusts the opacity of the header and controls background when artworkAsBackground is enabled. Range 0-1.
-  controlsAndHeaderFullWidthBackground: true # default is false. When artworkAsBackground is enabled, the header and controls backgrounds span the full card width instead of floating boxes.
-  extendArtworkBackgroundToFooter: true # default is false. When artworkAsBackground is enabled, the artwork background continues behind the footer menu.
   controlsColor: pink # Overrides all player control icons. Defaults to primary for play/pause and secondary text color for the other controls.
   controlsLargeIcons: true # default is false. Makes the player control icons larger.
   controlsMargin: '0 3rem' # default is '0.25rem'. Use this to change the margin around the player controls area.

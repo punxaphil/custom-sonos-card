@@ -200,16 +200,27 @@ export class Card extends LitElement {
     });
   }
 
+  private artworkBackgroundExtendsToFooter() {
+    const artworkAsBackground = this.config.player?.artworkAsBackground;
+    return typeof artworkAsBackground === 'object' && !!artworkAsBackground.extendToFooter;
+  }
+
   footerStyle(height: number) {
+    const extendToFooter = this.section === PLAYER && this.artworkBackgroundExtendsToFooter();
+    const opacity = this.config.player?.controlsAndHeaderBackgroundOpacity ?? 0.9;
+    const overlayColor = this.config.player?.backgroundOverlayColor;
     return styleMap({
       height: `${height}rem`,
       padding: '0 1rem',
       position: 'relative',
+      // Section buttons get the same overlay background as header/controls
+      // so they stay readable on top of the extended artwork background.
+      ...(extendToFooter ? { backgroundColor: overlayColor ?? `rgba(var(--rgb-card-background-color), ${opacity})` } : {}),
     });
   }
 
   private contentStyle(height: number, showFooter: boolean) {
-    const extendToFooter = showFooter && this.section === PLAYER && !!this.config.player?.extendArtworkBackgroundToFooter;
+    const extendToFooter = showFooter && this.section === PLAYER && this.artworkBackgroundExtendsToFooter();
     return styleMap({
       overflowY: extendToFooter ? 'visible' : 'auto',
       height: `${height}rem`,
