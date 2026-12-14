@@ -63,6 +63,8 @@ export interface PlayerConfig {
   artworkMinHeight?: number;
   backgroundOverlayColor?: string;
   controlsAndHeaderBackgroundOpacity?: number;
+  controlsAndHeaderFullWidthBackground?: boolean;
+  extendArtworkBackgroundToFooter?: boolean;
   controlsColor?: string;
   controlsLargeIcons?: boolean;
   controlsMargin?: string;

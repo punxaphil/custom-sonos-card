@@ -26,6 +26,8 @@ export class Player extends LitElement {
       controlsAndHeaderBackgroundOpacity: backgroundOpacity = 0.9,
       backgroundOverlayColor: overlayColor,
       hideArtwork: hideArtworkConfig,
+      controlsAndHeaderFullWidthBackground,
+      extendArtworkBackgroundToFooter,
       controlsMargin,
       hideHeader,
       hideControls,
@@ -39,9 +41,24 @@ export class Player extends LitElement {
         : `${getBackgroundImage(this.store, this.imageLoaded, this.resolvedImageUrl)}; ${opacityStyle}`
       : '';
     const hideArtwork = (artworkAsBackground && !blurAmount) || !!hideArtworkConfig;
-    const controlsMarginStyle = controlsMargin ? `margin: ${controlsMargin}` : '';
+    const controlsMarginStyle = controlsMargin && !controlsAndHeaderFullWidthBackground ? `margin: ${controlsMargin}` : '';
+    const fullWidth = !!controlsAndHeaderFullWidthBackground && artworkAsBackground;
+    const sections = this.store.config.sections;
+    const showFooter = !sections || sections.length > 1;
+    const extendToFooter = !!extendArtworkBackgroundToFooter && artworkAsBackground && showFooter;
+    const footerHeight = this.store.config.footerHeight || 5;
+    const containerClass = [
+      'container',
+      blurAmount > 0 ? 'blurred-background' : '',
+      fullWidth ? 'full-width-background' : '',
+      extendToFooter ? 'extend-to-footer' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const extendStyle = extendToFooter ? `--footer-height: ${footerHeight}rem;` : '';
+    const fullContainerStyle = [containerStyle, extendStyle].filter(Boolean).join(' ');
     return html`
-      <div class="container ${blurAmount > 0 ? 'blurred-background' : ''}" style=${containerStyle || nothing}>
+      <div class=${containerClass} style=${fullContainerStyle || nothing}>
         <sonos-player-header class="header" background=${artworkAsBackground || nothing} .store=${this.store} ?hidden=${!!hideHeader}></sonos-player-header>
         <div class="artwork" ?hidden=${hideArtwork} style=${getArtworkStyle(this.store, this.imageLoaded, this.resolvedImageUrl)}></div>
         <sonos-player-controls

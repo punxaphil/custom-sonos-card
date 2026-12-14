@@ -67,6 +67,26 @@ export const playerSectionStyles = css`
     position: relative;
   }
 
+  .container.full-width-background .header {
+    margin: 0;
+    padding: 1rem 1.75rem 0.5rem;
+  }
+
+  .container.full-width-background .controls {
+    margin: 0;
+    padding: 0.5rem 0.75rem 1rem;
+  }
+
+  .container.full-width-background *[background] {
+    border-radius: 0;
+  }
+
+  .container.extend-to-footer {
+    min-height: calc(100% + var(--footer-height, 5rem));
+    padding-bottom: var(--footer-height, 5rem);
+    box-sizing: border-box;
+  }
+
   [hidden] {
     display: none !important;
   }

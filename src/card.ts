@@ -49,7 +49,7 @@ export class Card extends LitElement {
         </div>
         ${title ? html`<div class="title">${title}</div>` : html``}
         ${this.configError ? html`<div class="no-players">${this.configError}</div>` : html``}
-        <div class="content" style=${this.contentStyle(contentHeight)}>
+        <div class="content" style=${this.contentStyle(contentHeight, showFooter)}>
           ${
             this.activePlayerId
               ? choose(this.section, [
@@ -204,12 +204,14 @@ export class Card extends LitElement {
     return styleMap({
       height: `${height}rem`,
       padding: '0 1rem',
+      position: 'relative',
     });
   }
 
-  private contentStyle(height: number) {
+  private contentStyle(height: number, showFooter: boolean) {
+    const extendToFooter = showFooter && this.section === PLAYER && !!this.config.player?.extendArtworkBackgroundToFooter;
     return styleMap({
-      overflowY: 'auto',
+      overflowY: extendToFooter ? 'visible' : 'auto',
       height: `${height}rem`,
     });
   }
