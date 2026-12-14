@@ -206,7 +206,9 @@ export class Card extends LitElement {
   }
 
   footerStyle(height: number) {
-    const extendToFooter = this.section === PLAYER && this.artworkBackgroundExtended;
+    const artworkAsBackground = this.config.player?.artworkAsBackground;
+    const coverCard = typeof artworkAsBackground === 'object' && !!artworkAsBackground.coverCard;
+    const extendToFooter = this.section === PLAYER && this.artworkBackgroundExtended && !coverCard;
     const opacity = this.config.player?.controlsAndHeaderBackgroundOpacity ?? 0.9;
     const overlayColor = this.config.player?.backgroundOverlayColor;
     return styleMap({
