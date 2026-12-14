@@ -21,20 +21,20 @@ export const mediaBrowserStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    text-align: center;
+    text-align: left;
   }
   .title-section {
     flex: 1;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.25rem;
     min-width: 0;
     max-width: 100%;
   }
   .title-section .title {
     flex: 0;
-    text-align: center;
+    text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -46,11 +46,8 @@ export const mediaBrowserStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    text-align: center;
+    text-align: left;
     max-width: 100%;
-  }
-  .spacer {
-    width: 48px;
   }
   .no-items {
     text-align: center;
