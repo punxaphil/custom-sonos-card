@@ -4,7 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import Store from '../../model/store';
 import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent } from '../../utils/utils';
-import { toMediaPlayerItem, getMediaTypeIcon } from './search-utils';
+import { toMediaPlayerItem, getMediaTypeIcon, providerLabel } from './search-utils';
 import '../../components/media-row';
 import '../../components/icon-button';
 import { mdiAccessPoint, mdiArrowLeft, mdiPlay, mdiPlayBoxMultiple, mdiPlaylistPlus, mdiSkipNext, mdiSkipNextCircle } from '@mdi/js';
@@ -86,6 +86,7 @@ export class SearchBrowseView extends LitElement {
                   .item=${twoLine ? { ...mediaPlayerItem, title: browseItem.title } : mediaPlayerItem}
                   .twoLine=${twoLine}
                   .subtitle=${browseItem.subtitle ?? ''}
+                  .providerLabel=${this.store.config.search?.showProvider ? providerLabel(browseItem.displayProvider ?? browseItem.provider) : undefined}
                   .store=${this.store}
                 ></sonos-media-row>
               `;

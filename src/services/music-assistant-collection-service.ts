@@ -6,6 +6,7 @@ import {
   MusicAssistantSearchResult,
   SearchResultItem,
 } from '../sections/search/search.types';
+import { resolveMusicAssistantProvider } from '../utils/music-assistant-uri';
 
 export const SPOTIFY_ARTIST_TRACKS_COMMAND = 'music/artists/top_tracks';
 
@@ -75,5 +76,6 @@ function transformCollectionItem(item: MusicAssistantCollectionItem, mediaType: 
     mediaType,
     imageUrl: item.media_image || undefined,
     favorite: item.favorite,
+    displayProvider: resolveMusicAssistantProvider({ uri: item.media_content_id }),
   };
 }

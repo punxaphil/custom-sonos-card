@@ -59,6 +59,7 @@ describe('Music Assistant podcasts', () => {
         inLibrary: true,
         itemId: '12',
         provider: 'library',
+        displayProvider: undefined,
       },
     ]);
     expect(callWS).toHaveBeenCalledWith(
@@ -88,7 +89,15 @@ describe('Music Assistant podcasts', () => {
 
     const episodes = await service.getCollectionItems(PODCAST_URI, 'podcast', 'queue-entry');
     expect(episodes).toEqual([
-      { title: 'Episode 34', subtitle: '2026-11-26', uri: EPISODE_URI, mediaType: 'podcast_episode', imageUrl: '/episode.jpg', favorite: false },
+      {
+        title: 'Episode 34',
+        subtitle: '2026-11-26',
+        uri: EPISODE_URI,
+        mediaType: 'podcast_episode',
+        imageUrl: '/episode.jpg',
+        favorite: false,
+        displayProvider: 'podcast-provider',
+      },
     ]);
     expect(toMediaPlayerItem(episodes[0])).toEqual({
       title: 'Episode 34 2026-11-26',
