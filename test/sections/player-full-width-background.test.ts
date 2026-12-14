@@ -45,15 +45,15 @@ async function renderPlayer(playerConfig: Record<string, unknown>) {
   return el.shadowRoot!.querySelector('.container') as HTMLElement;
 }
 
-it('applies full-width and extend-to-footer classes when opted in', async () => {
-  const container = await renderPlayer({ artworkAsBackground: { controlsAndHeaderFullWidthBackground: true, extendToFooter: true } });
-  expect(container.classList.contains('full-width-background')).toBe(true);
+it('applies cover-card and extend-to-footer classes when opted in', async () => {
+  const container = await renderPlayer({ artworkAsBackground: { coverCard: true, extendToFooter: true } });
+  expect(container.classList.contains('cover-card')).toBe(true);
   expect(container.classList.contains('extend-to-footer')).toBe(true);
   expect(container.getAttribute('style')).toContain('--footer-height: 5rem');
 });
 
 it('keeps floating boxes by default', async () => {
   const container = await renderPlayer({});
-  expect(container.classList.contains('full-width-background')).toBe(false);
+  expect(container.classList.contains('cover-card')).toBe(false);
   expect(container.classList.contains('extend-to-footer')).toBe(false);
 });

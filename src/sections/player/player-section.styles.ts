@@ -67,17 +67,32 @@ export const playerSectionStyles = css`
     position: relative;
   }
 
-  .container.full-width-background .header {
+  .container.cover-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-color: var(--background-overlay-color, rgba(var(--rgb-card-background-color), var(--background-opacity, 0.9)));
+    pointer-events: none;
+  }
+
+  .container.cover-card .header {
     margin: 0;
     padding: 1rem 1.75rem 0.5rem;
+    z-index: 1;
   }
 
-  .container.full-width-background .controls {
+  .container.cover-card .controls {
     margin: 0;
     padding: 0.5rem 0.75rem 1rem;
+    z-index: 1;
   }
 
-  .container.full-width-background *[background] {
+  .container.cover-card .artwork {
+    z-index: 1;
+  }
+
+  .container.cover-card *[background] {
+    background-color: transparent;
     border-radius: 0;
   }
 

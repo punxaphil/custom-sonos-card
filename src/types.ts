@@ -56,7 +56,7 @@ interface StyleConfig {
 }
 
 export interface ArtworkAsBackgroundConfig {
-  controlsAndHeaderFullWidthBackground?: boolean;
+  coverCard?: boolean;
   extendToFooter?: boolean;
 }
 

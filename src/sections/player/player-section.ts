@@ -41,18 +41,13 @@ export class Player extends LitElement {
       : '';
     const hideArtwork = (artworkAsBackground && !blurAmount) || !!hideArtworkConfig;
     const artworkBackgroundConfig = typeof artworkAsBackgroundConfig === 'object' ? artworkAsBackgroundConfig : {};
-    const fullWidth = !!artworkBackgroundConfig.controlsAndHeaderFullWidthBackground && artworkAsBackground;
-    const controlsMarginStyle = controlsMargin && !fullWidth ? `margin: ${controlsMargin}` : '';
+    const coverCard = !!artworkBackgroundConfig.coverCard && artworkAsBackground;
+    const controlsMarginStyle = controlsMargin && !coverCard ? `margin: ${controlsMargin}` : '';
     const sections = this.store.config.sections;
     const showFooter = !sections || sections.length > 1;
     const extendToFooter = !!artworkBackgroundConfig.extendToFooter && artworkAsBackground && showFooter;
     const footerHeight = this.store.config.footerHeight || 5;
-    const containerClass = [
-      'container',
-      blurAmount > 0 ? 'blurred-background' : '',
-      fullWidth ? 'full-width-background' : '',
-      extendToFooter ? 'extend-to-footer' : '',
-    ]
+    const containerClass = ['container', blurAmount > 0 ? 'blurred-background' : '', coverCard ? 'cover-card' : '', extendToFooter ? 'extend-to-footer' : '']
       .filter(Boolean)
       .join(' ');
     const extendStyle = extendToFooter ? `--footer-height: ${footerHeight}rem;` : '';

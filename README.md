@@ -263,7 +263,7 @@ player:
   hideHeader: true # default is false. Hides the player header (entity name, song, album, progress).
   artworkAsBackground: true # default is false. Will show the artwork as background for the player section. Can also be an object with the two options below.
   # artworkAsBackground:
-  #   controlsAndHeaderFullWidthBackground: true # default is false. Header and controls backgrounds span the full card width instead of floating boxes.
+  #   coverCard: true # default is false. The header and controls background covers the whole card instead of floating boxes.
   #   extendToFooter: true # default is false. The artwork background continues behind the footer menu, and the section buttons get the same overlay background as the header and controls.
   artworkAsBackgroundBlur: 10 # default is 0 (no blur). Adds a blur effect to the background artwork and shows the normal artwork on top. Higher values = more blur. Creates a modern look similar to Apple Music. Implies artworkAsBackground.
   artworkBorderRadius: 10 # default is 0. Adds a border radius to the player artwork in pixels.
