@@ -149,7 +149,7 @@ export class MediaBrowserBrowser extends LitElement {
               ${
                 this.navigateIds.length > 1 || this.fromFavorites
                   ? html`<sonos-icon-button .path=${mdiArrowLeft} @click=${this.goBack}></sonos-icon-button>`
-                  : html`<div class="spacer"></div>`
+                  : nothing
               }
               <div class="title-section">
                 <span class="title">${this.currentTitle || 'Media Browser'}</span>
