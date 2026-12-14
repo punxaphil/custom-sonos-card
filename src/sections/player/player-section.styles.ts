@@ -67,6 +67,43 @@ export const playerSectionStyles = css`
     position: relative;
   }
 
+  .container.cover-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-color: var(--background-overlay-color, rgba(var(--rgb-card-background-color), var(--background-opacity, 0.9)));
+    pointer-events: none;
+  }
+
+  .container.cover-card .header {
+    margin: 0;
+    padding: 1rem 1.75rem 0.5rem;
+    z-index: 1;
+  }
+
+  .container.cover-card .controls {
+    margin: 0;
+    padding: 0.5rem 0.75rem 1rem;
+    z-index: 1;
+  }
+
+  .container.cover-card .artwork {
+    z-index: 1;
+  }
+
+  .container.cover-card *[background] {
+    background-color: transparent;
+    border-radius: 0;
+  }
+
+  .container.extend-to-footer {
+    height: calc(100% + var(--footer-height, 5rem));
+    min-height: calc(100% + var(--footer-height, 5rem));
+    padding-bottom: var(--footer-height, 5rem);
+    box-sizing: border-box;
+    grid-template-rows: min-content minmax(0, 1fr) min-content;
+  }
+
   [hidden] {
     display: none !important;
   }

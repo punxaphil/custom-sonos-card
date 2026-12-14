@@ -4,6 +4,7 @@ import { mdiPen, mdiPlus } from '@mdi/js';
 import { BaseEditor } from '../base-editor';
 import { PLAYER_SCHEMA } from '../schema/player-schema';
 import { MediaArtworkOverride } from '../../types';
+import { normalizePlayerConfig } from '../../utils/player-config';
 import './artwork-override-editor';
 
 class PlayerTab extends BaseEditor {
@@ -20,10 +21,11 @@ class PlayerTab extends BaseEditor {
         ></sonos-card-artwork-override-editor>
       `;
     }
+    const config = { ...this.config, player: normalizePlayerConfig(this.config.player) };
     return html`
       <sonos-card-editor-form
         .schema=${PLAYER_SCHEMA}
-        .config=${this.config}
+        .config=${config}
         .hass=${this.hass}
         .section=${'player'}
         .changed=${this.sectionChanged}
@@ -35,12 +37,27 @@ class PlayerTab extends BaseEditor {
 
   private sectionChanged = (ev: CustomEvent) => {
     const changed = ev.detail.value;
-    this.config = { ...this.config, player: { ...(this.config.player ?? {}), ...changed } };
+    const current = normalizePlayerConfig(this.config.player) ?? {};
+    const player = {
+      ...current,
+      ...changed,
+      artwork: { ...current.artwork, ...changed.artwork, overrides: current.artwork?.overrides },
+    };
+    // ha-form may emit empty nested objects; do not enable the artwork
+    // background just because the editor was opened.
+    const background = player.artwork.background;
+    if (background && typeof background === 'object' && !Object.values(background).some((value) => value)) {
+      delete player.artwork.background;
+    }
+    if (!Object.values(player.artwork).some((value) => value !== undefined)) {
+      delete player.artwork;
+    }
+    this.config = { ...this.config, player };
     this.configChanged();
   };
 
   private renderArtworkOverridesList() {
-    const items = this.config.player?.mediaArtworkOverrides;
+    const items = normalizePlayerConfig(this.config.player)?.artwork?.overrides;
     return html`
       <ha-control-button-group>
         ${items?.map(

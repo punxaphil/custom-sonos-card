@@ -45,7 +45,7 @@ export function findMatchingOverride(overrides: MediaArtworkOverride[], attrs: A
 }
 
 export function findArtworkOverride(store: Store, entityImage?: string) {
-  const overrides = store.config.player?.mediaArtworkOverrides;
+  const overrides = store.config.player?.artwork?.overrides;
   if (!overrides) {
     return undefined;
   }
@@ -58,7 +58,7 @@ export function findArtworkOverride(store: Store, entityImage?: string) {
 }
 
 export function getArtworkImage(store: Store, resolvedImageUrl?: string) {
-  const prefix = store.config.player?.artworkHostname || '';
+  const prefix = store.config.player?.artwork?.hostname || '';
   const { entity_picture, entity_picture_local, app_id } = store.activePlayer.attributes;
   let entityImage = entity_picture ? prefix + entity_picture : entity_picture;
   if (app_id === 'music_assistant') {
@@ -88,7 +88,7 @@ export function getArtworkImage(store: Store, resolvedImageUrl?: string) {
 }
 
 export function getFallbackImage(store: Store) {
-  return store.config.player?.fallbackArtwork ?? (store.activePlayer.attributes.media_title === 'TV' ? TV_BASE64_IMAGE : MUSIC_NOTES_BASE64_IMAGE);
+  return store.config.player?.artwork?.fallback ?? (store.activePlayer.attributes.media_title === 'TV' ? TV_BASE64_IMAGE : MUSIC_NOTES_BASE64_IMAGE);
 }
 
 export function getBackgroundImage(store: Store, imageLoaded: boolean, resolvedImageUrl?: string) {
@@ -109,7 +109,7 @@ export function getBackgroundImageUrl(store: Store, imageLoaded: boolean, resolv
 }
 
 export function getArtworkStyle(store: Store, imageLoaded: boolean, resolvedImageUrl?: string) {
-  const { artworkMinHeight: minHeight = 5, artworkBorderRadius: borderRadius = 0 } = store.config.player ?? {};
+  const { minHeight = 5, borderRadius = 0 } = store.config.player?.artwork ?? {};
   const bg = getBackgroundImage(store, imageLoaded, resolvedImageUrl);
   if (borderRadius > 0) {
     return `${bg}; border-radius: ${borderRadius}px; background-size: cover; aspect-ratio: 1; height: 100%; max-height: 50vh; width: auto; margin: 0 auto;`;

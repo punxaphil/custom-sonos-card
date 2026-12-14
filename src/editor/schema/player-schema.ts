@@ -1,37 +1,71 @@
 export const PLAYER_SCHEMA = [
   {
-    name: 'artworkAsBackground',
-    selector: { boolean: {} },
-  },
-  {
-    name: 'artworkAsBackgroundBlur',
-    selector: { number: { min: 0, max: 100, step: 1 } },
-  },
-  {
-    name: 'artworkBorderRadius',
-    selector: { number: { min: 0, max: 100, step: 1 } },
-    help: 'Border radius in pixels for player artwork',
-  },
-  {
-    name: 'artworkHostname',
-    type: 'string',
-  },
-  {
-    name: 'artworkMinHeight',
-    type: 'integer',
-    help: 'Minimum height of the artwork in rem',
-    default: 5,
-    required: true,
-    valueMin: 0,
-  },
-  {
-    name: 'backgroundOverlayColor',
-    type: 'string',
-    help: 'Background overlay color when artworkAsBackground is true (e.g., rgba(0,0,0, 0.3))',
-  },
-  {
-    name: 'controlsAndHeaderBackgroundOpacity',
-    selector: { number: { min: 0, max: 1, step: 0.1 } },
+    name: 'artwork',
+    type: 'expandable',
+    schema: [
+      {
+        name: 'hide',
+        selector: { boolean: {} },
+        help: 'Hides the artwork in the player section',
+      },
+      {
+        name: 'borderRadius',
+        selector: { number: { min: 0, max: 100, step: 1 } },
+        help: 'Border radius in pixels for player artwork',
+      },
+      {
+        name: 'hostname',
+        type: 'string',
+      },
+      {
+        name: 'minHeight',
+        type: 'integer',
+        help: 'Minimum height of the artwork in rem',
+        default: 5,
+        required: true,
+        valueMin: 0,
+      },
+      {
+        name: 'fallback',
+        type: 'string',
+        help: 'Override default fallback artwork image if artwork is missing',
+      },
+      {
+        name: 'background',
+        type: 'expandable',
+        schema: [
+          {
+            name: 'enabled',
+            selector: { boolean: {} },
+            help: 'Show the artwork as background for the player section',
+          },
+          {
+            name: 'blur',
+            selector: { number: { min: 0, max: 100, step: 1 } },
+            help: 'Blur effect on the background artwork, implies enabled',
+          },
+          {
+            name: 'overlayColor',
+            type: 'string',
+            help: 'Background overlay color (e.g., rgba(0,0,0, 0.3))',
+          },
+          {
+            name: 'overlayOpacity',
+            selector: { number: { min: 0, max: 1, step: 0.1 } },
+          },
+          {
+            name: 'overlayCoverCard',
+            selector: { boolean: {} },
+            help: 'Header and controls background overlay covers the whole card',
+          },
+          {
+            name: 'extendToFooter',
+            selector: { boolean: {} },
+            help: 'Artwork background continues behind the footer menu',
+          },
+        ],
+      },
+    ],
   },
   {
     name: 'controlsColor',
@@ -46,11 +80,6 @@ export const PLAYER_SCHEMA = [
     name: 'controlsMargin',
     type: 'string',
     help: 'Margin around player controls (e.g., 0 3rem)',
-  },
-  {
-    name: 'fallbackArtwork',
-    type: 'string',
-    help: 'Override default fallback artwork image if artwork is missing for the currently selected media',
   },
   {
     name: 'fastForwardAndRewindStepSizeSeconds',
@@ -72,10 +101,6 @@ export const PLAYER_SCHEMA = [
   },
   {
     name: 'hideArtistAlbum',
-    selector: { boolean: {} },
-  },
-  {
-    name: 'hideArtwork',
     selector: { boolean: {} },
   },
   {

@@ -261,61 +261,65 @@ The existing `entityNameRegexToReplace` and `entityNameReplacement` options appl
 ```yaml
 player:
   hideHeader: true # default is false. Hides the player header (entity name, song, album, progress).
-  artworkAsBackground: true # default is false. Will show the artwork as background for the player section.
-  artworkAsBackgroundBlur: 10 # default is 0 (no blur). Adds a blur effect to the background artwork and shows the normal artwork on top. Higher values = more blur. Creates a modern look similar to Apple Music. Implies artworkAsBackground.
-  artworkBorderRadius: 10 # default is 0. Adds a border radius to the player artwork in pixels.
-  artworkHostname: http://192.168.0.59:8123 #default is ''. Usually not needed, but depending on your setup your device might not be able to access the artwork on the default host. One example where it could be needed is if you cast the dashboard with Google Cast.
-  artworkMinHeight: 10 # default is 5. Use this to change the minimum height of the artwork in the player section. Unit is in rem.
-  fallbackArtwork: https://cdn-icons-png.flaticon.com/512/651/651717.png # Override default fallback artwork image if artwork is missing for the currently selected media.
+  artwork:
+    hide: true # default is false. Hides the artwork in the player section.
+    borderRadius: 10 # default is 0. Adds a border radius to the player artwork in pixels.
+    hostname: http://192.168.0.59:8123 # default is ''. Usually not needed, but depending on your setup your device might not be able to access the artwork on the default host. One example where it could be needed is if you cast the dashboard with Google Cast.
+    minHeight: 10 # default is 5. Use this to change the minimum height of the artwork in the player section. Unit is in rem.
+    fallback: https://cdn-icons-png.flaticon.com/512/651/651717.png # Override default fallback artwork image if artwork is missing for the currently selected media.
+    background: true # default is false. Will show the artwork as background for the player section. Can also be an object with the options below.
+    # background:
+    #   blur: 10 # default is 0 (no blur). Adds a blur effect to the background artwork and shows the normal artwork on top. Higher values = more blur. Creates a modern look similar to Apple Music. Implies background.
+    #   overlayColor: 'rgba(0,0,0, 0.3)' # Sets the background overlay color for controls and header.
+    #   overlayOpacity: 0.7 # default is 0.9. Adjusts the opacity of the header and controls background. Range 0-1.
+    #   overlayCoverCard: true # default is false. The header and controls background overlay covers the whole card instead of floating boxes.
+    #   extendToFooter: true # default is false. The artwork background continues behind the footer menu and its section buttons.
   fastForwardAndRewindStepSizeSeconds: 60 # default is 15 seconds
-  hideArtwork: true # default is false. Hides the artwork in the player section.
   labelWhenNoMediaIsSelected: 'No media selected'
-  mediaArtworkOverrides: # Show your own selected artwork if certain rules match. These rules will also apply to favorites in the media browser section when applicable.
-    - mediaTitleEquals: TV
-      imageUrl: https://cdn-icons-png.flaticon.com/512/716/716429.png
-      sizePercentage: 40
-    - mediaContentIdEquals: 'x-htastream:RINCON_949F3EC2E15B01400:spdif'
-      imageUrl: https://cdn-icons-png.flaticon.com/512/4108/4108783.png
-    - mediaTitleEquals: p4malmo-aac-192
-      imageUrl: >-
-        https://mytuner.global.ssl.fastly.net/media/tvos_radios/2BDTPrpMbn_cTdteqo.jpg
-    - mediaArtistEquals: Metallica
-      imageUrl: >-
-        https://mytuner.global.ssl.fastly.net/media/tvos_radios/2BDTPrpMbn_cTdteqo.jpg
-    - mediaAlbumNameEquals: 'Master of Puppets'
-      imageUrl: >-
-        https://mytuner.global.ssl.fastly.net/media/tvos_radios/2BDTPrpMbn_cTdteqo.jpg
-    - mediaChannelEquals: 'Sky Radio Smooth Hits'
-      imageUrl: https://cdn-icons-png.flaticon.com/512/4108/4108794.png
-    - mediaTitleRegexp: ^NRK # Use regexp to match multiple titles, e.g. NRK P1, NRK P2, NRK P3
-      imageUrl: https://upload.wikimedia.org/wikipedia/commons/thumb/0/0f/NRK_logo.svg/200px-NRK_logo.svg.png
-      sizePercentage: 50
-    - mediaArtistRegexp: '.*Radio.*' # Regexp matching any artist containing "Radio"
-      imageUrl: https://cdn-icons-png.flaticon.com/512/3659/3659784.png
-    - mediaAlbumNameRegexp: 'Greatest.*Hits' # Regexp matching album names like "Greatest Hits", "Greatest Love Hits"
-      imageUrl: https://cdn-icons-png.flaticon.com/512/3844/3844724.png
-    - mediaContentIdRegexp: 'spotify:.*' # Regexp matching Spotify content IDs
-      imageUrl: https://cdn-icons-png.flaticon.com/512/174/174872.png
-    - mediaChannelRegexp: '^P[1-4]$' # Regexp matching channels P1, P2, P3, P4
-      imageUrl: https://cdn-icons-png.flaticon.com/512/2995/2995101.png
-    - appNameEquals: 'YouTube' # Matches app_name attribute (e.g. Nvidia Shield apps)
-      imageUrl: https://cdn-icons-png.flaticon.com/512/174/174883.png
-    - sourceEquals: 'Netflix' # Matches source attribute
-      imageUrl: https://cdn-icons-png.flaticon.com/512/732/732228.png
-    - appIdEquals: '111299001912' # Matches app_id attribute (e.g. Samsung Tizen TV apps)
-      imageUrl: https://cdn-icons-png.flaticon.com/512/174/174883.png
-    - appNameRegexp: '.*Plex.*' # Regexp matching app names containing "Plex"
-      imageUrl: https://cdn-icons-png.flaticon.com/512/174/174868.png
-    - sourceRegexp: 'HDMI.*' # Regexp matching sources starting with "HDMI"
-      imageUrl: https://cdn-icons-png.flaticon.com/512/2995/2995101.png
-    - appIdRegexp: 'com\\.google\\..*' # Regexp matching Google app IDs
-      imageUrl: https://cdn-icons-png.flaticon.com/512/2991/2991148.png
-    - ifMissing: true # ifMissing will only be used if none of the "Equals" or "Regexp" overrides above resulted in a match
-      imageUrl: https://cdn-icons-png.flaticon.com/512/651/651758.png
-    - mediaTitleEquals: 'My Radio Station' # imageUrl supports templates
-      imageUrl: '{{ states("sensor.my_cover_image_entity") }}'
-  backgroundOverlayColor: 'rgba(0,0,0, 0.3)' # When artworkAsBackground is true, this sets the background overlay color for controls and header.
-  controlsAndHeaderBackgroundOpacity: 0.7 # default is 0.9. Adjusts the opacity of the header and controls background when artworkAsBackground is enabled. Range 0-1.
+    overrides: # Show your own selected artwork if certain rules match. These rules will also apply to favorites in the media browser section when applicable.
+      - mediaTitleEquals: TV
+        imageUrl: https://cdn-icons-png.flaticon.com/512/716/716429.png
+        sizePercentage: 40
+      - mediaContentIdEquals: 'x-htastream:RINCON_949F3EC2E15B01400:spdif'
+        imageUrl: https://cdn-icons-png.flaticon.com/512/4108/4108783.png
+      - mediaTitleEquals: p4malmo-aac-192
+        imageUrl: >-
+          https://mytuner.global.ssl.fastly.net/media/tvos_radios/2BDTPrpMbn_cTdteqo.jpg
+      - mediaArtistEquals: Metallica
+        imageUrl: >-
+          https://mytuner.global.ssl.fastly.net/media/tvos_radios/2BDTPrpMbn_cTdteqo.jpg
+      - mediaAlbumNameEquals: 'Master of Puppets'
+        imageUrl: >-
+          https://mytuner.global.ssl.fastly.net/media/tvos_radios/2BDTPrpMbn_cTdteqo.jpg
+      - mediaChannelEquals: 'Sky Radio Smooth Hits'
+        imageUrl: https://cdn-icons-png.flaticon.com/512/4108/4108794.png
+      - mediaTitleRegexp: ^NRK # Use regexp to match multiple titles, e.g. NRK P1, NRK P2, NRK P3
+        imageUrl: https://upload.wikimedia.org/wikipedia/commons/thumb/0/0f/NRK_logo.svg/200px-NRK_logo.svg.png
+        sizePercentage: 50
+      - mediaArtistRegexp: '.*Radio.*' # Regexp matching any artist containing "Radio"
+        imageUrl: https://cdn-icons-png.flaticon.com/512/3659/3659784.png
+      - mediaAlbumNameRegexp: 'Greatest.*Hits' # Regexp matching album names like "Greatest Hits", "Greatest Love Hits"
+        imageUrl: https://cdn-icons-png.flaticon.com/512/3844/3844724.png
+      - mediaContentIdRegexp: 'spotify:.*' # Regexp matching Spotify content IDs
+        imageUrl: https://cdn-icons-png.flaticon.com/512/174/174872.png
+      - mediaChannelRegexp: '^P[1-4]$' # Regexp matching channels P1, P2, P3, P4
+        imageUrl: https://cdn-icons-png.flaticon.com/512/2995/2995101.png
+      - appNameEquals: 'YouTube' # Matches app_name attribute (e.g. Nvidia Shield apps)
+        imageUrl: https://cdn-icons-png.flaticon.com/512/174/174883.png
+      - sourceEquals: 'Netflix' # Matches source attribute
+        imageUrl: https://cdn-icons-png.flaticon.com/512/732/732228.png
+      - appIdEquals: '111299001912' # Matches app_id attribute (e.g. Samsung Tizen TV apps)
+        imageUrl: https://cdn-icons-png.flaticon.com/512/174/174883.png
+      - appNameRegexp: '.*Plex.*' # Regexp matching app names containing "Plex"
+        imageUrl: https://cdn-icons-png.flaticon.com/512/174/174868.png
+      - sourceRegexp: 'HDMI.*' # Regexp matching sources starting with "HDMI"
+        imageUrl: https://cdn-icons-png.flaticon.com/512/2995/2995101.png
+      - appIdRegexp: 'com\\.google\\..*' # Regexp matching Google app IDs
+        imageUrl: https://cdn-icons-png.flaticon.com/512/2991/2991148.png
+      - ifMissing: true # ifMissing will only be used if none of the "Equals" or "Regexp" overrides above resulted in a match
+        imageUrl: https://cdn-icons-png.flaticon.com/512/651/651758.png
+      - mediaTitleEquals: 'My Radio Station' # imageUrl supports templates
+        imageUrl: '{{ states("sensor.my_cover_image_entity") }}'
   controlsColor: pink # Overrides all player control icons. Defaults to primary for play/pause and secondary text color for the other controls.
   controlsLargeIcons: true # default is false. Makes the player control icons larger.
   controlsMargin: '0 3rem' # default is '0.25rem'. Use this to change the margin around the player controls area.
@@ -381,7 +385,7 @@ mediaBrowser:
           thumbnail: http://cdn-profiles.tunein.com/s24948/images/logoq.jpg?t=1
           contentIdRegexpForUseAs: .*radio-name.* # Optional: Use this regular expression, matched against the active player's media_content_id attribute, to decide when useTitleAsMediaTitle and useThumbnailAsArtwork should apply, especially when media_content_id changes between plays
           useTitleAsMediaTitle: true # Optional: use this favorite's title as the player media title when playing. Useful for streams that show a URL instead of a name.
-          useThumbnailAsArtwork: true # Optional: use this favorite's thumbnail as the player artwork when playing. Avoids having to duplicate config in mediaArtworkOverrides.
+          useThumbnailAsArtwork: true # Optional: use this favorite's thumbnail as the player artwork when playing. Avoids having to duplicate config in artwork overrides.
     customThumbnails:
       Voyage: https://i.scdn.co/image/ab67706f000000027b2e7ee752dc222ff2fd466f
     customThumbnailsIfMissing:
@@ -574,8 +578,10 @@ Create a modern look by using a blurred version of the album artwork as backgrou
 ```yaml
 type: custom:sonos-card
 player:
-  artworkAsBackgroundBlur: 10
-  controlsAndHeaderBackgroundOpacity: 0.7
+  artwork:
+    background:
+      blur: 10
+      overlayOpacity: 0.7
 ```
 
 ## Slim version
@@ -587,7 +593,8 @@ type: custom:sonos-card
 heightPercentage: 60
 player:
   showVolumeUpAndDownButtons: true
-  hideArtwork: true
+  artwork:
+    hide: true
   controlsLargeIcons: true
 mediaBrowser:
   itemsPerRow: 6
@@ -776,6 +783,23 @@ card_mod:
 ```
 
 ![img.png](https://github.com/punxaphil/custom-sonos-card/raw/main/img/card_mod_2.png)
+
+## Deprecated configuration
+
+These options still work, but are deprecated in favour of the `player.artwork` group above. If both an old and a new option are set, the new one wins.
+
+| Deprecated | Use instead |
+| --- | --- |
+| `player.artworkAsBackground` | `player.artwork.background` |
+| `player.artworkAsBackgroundBlur` | `player.artwork.background.blur` |
+| `player.backgroundOverlayColor` | `player.artwork.background.overlayColor` |
+| `player.controlsAndHeaderBackgroundOpacity` | `player.artwork.background.overlayOpacity` |
+| `player.hideArtwork` | `player.artwork.hide` |
+| `player.artworkBorderRadius` | `player.artwork.borderRadius` |
+| `player.artworkHostname` | `player.artwork.hostname` |
+| `player.artworkMinHeight` | `player.artwork.minHeight` |
+| `player.fallbackArtwork` | `player.artwork.fallback` |
+| `player.mediaArtworkOverrides` | `player.artwork.overrides` |
 
 # Contributing
 

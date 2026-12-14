@@ -16,22 +16,19 @@ export class Player extends LitElement {
   private templateUnsubscribe?: () => void;
   private templateGeneration = 0;
   private lastCheckedImageUrl?: string;
+  private lastExtendToFooter?: boolean;
 
   render() {
     this.resolveTemplateImageUrlIfNeeded();
     this.preloadImageIfNeeded();
-    const {
-      artworkAsBackgroundBlur: blurAmount = 0,
-      artworkAsBackground: artworkAsBackgroundConfig,
-      controlsAndHeaderBackgroundOpacity: backgroundOpacity = 0.9,
-      backgroundOverlayColor: overlayColor,
-      hideArtwork: hideArtworkConfig,
-      controlsMargin,
-      hideHeader,
-      hideControls,
-    } = this.store.config.player ?? {};
+    const { artwork, controlsMargin, hideHeader, hideControls } = this.store.config.player ?? {};
+    const backgroundConfig = typeof artwork?.background === 'object' ? artwork.background : {};
+    const blurAmount = backgroundConfig.blur ?? 0;
+    const backgroundOpacity = backgroundConfig.overlayOpacity ?? 0.9;
+    const overlayColor = backgroundConfig.overlayColor;
+    const hideArtworkConfig = artwork?.hide;
     const hasRealArtwork = getArtworkImage(this.store, this.resolvedImageUrl).entityImage && this.imageLoaded;
-    const artworkAsBackground = (!!artworkAsBackgroundConfig || blurAmount > 0) && hasRealArtwork;
+    const artworkAsBackground = (!!artwork?.background || blurAmount > 0) && hasRealArtwork;
     const opacityStyle = `--background-opacity: ${backgroundOpacity}${overlayColor ? `; --background-overlay-color: ${overlayColor}` : ''}`;
     const containerStyle = artworkAsBackground
       ? blurAmount > 0
@@ -39,9 +36,19 @@ export class Player extends LitElement {
         : `${getBackgroundImage(this.store, this.imageLoaded, this.resolvedImageUrl)}; ${opacityStyle}`
       : '';
     const hideArtwork = (artworkAsBackground && !blurAmount) || !!hideArtworkConfig;
-    const controlsMarginStyle = controlsMargin ? `margin: ${controlsMargin}` : '';
+    const coverCard = !!backgroundConfig.overlayCoverCard && artworkAsBackground;
+    const controlsMarginStyle = controlsMargin && !coverCard ? `margin: ${controlsMargin}` : '';
+    const sections = this.store.config.sections;
+    const showFooter = !sections || sections.length > 1;
+    const extendToFooter = !!backgroundConfig.extendToFooter && artworkAsBackground && showFooter;
+    const footerHeight = this.store.config.footerHeight || 5;
+    const containerClass = ['container', blurAmount > 0 ? 'blurred-background' : '', coverCard ? 'cover-card' : '', extendToFooter ? 'extend-to-footer' : '']
+      .filter(Boolean)
+      .join(' ');
+    const extendStyle = extendToFooter ? `--footer-height: ${footerHeight}rem;` : '';
+    const fullContainerStyle = [containerStyle, extendStyle].filter(Boolean).join('; ');
     return html`
-      <div class="container ${blurAmount > 0 ? 'blurred-background' : ''}" style=${containerStyle || nothing}>
+      <div class=${containerClass} style=${fullContainerStyle || nothing}>
         <sonos-player-header class="header" background=${artworkAsBackground || nothing} .store=${this.store} ?hidden=${!!hideHeader}></sonos-player-header>
         <div class="artwork" ?hidden=${hideArtwork} style=${getArtworkStyle(this.store, this.imageLoaded, this.resolvedImageUrl)}></div>
         <sonos-player-controls
@@ -81,6 +88,14 @@ export class Player extends LitElement {
       }
     };
     img.src = imageUrl;
+  }
+
+  updated() {
+    const extendToFooter = !!this.shadowRoot?.querySelector('.container.extend-to-footer');
+    if (extendToFooter !== this.lastExtendToFooter) {
+      this.lastExtendToFooter = extendToFooter;
+      this.dispatchEvent(new CustomEvent('artwork-background-extended', { detail: { extended: extendToFooter }, bubbles: true, composed: true }));
+    }
   }
 
   connectedCallback() {

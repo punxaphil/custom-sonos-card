@@ -3,6 +3,7 @@ import { property } from 'lit/decorators.js';
 import { mdiCheck, mdiDelete } from '@mdi/js';
 import { BaseEditor } from '../base-editor';
 import { MediaArtworkOverride } from '../../types';
+import { normalizePlayerConfig } from '../../utils/player-config';
 
 const ARTWORK_OVERRIDE_SCHEMA = [
   { name: 'ifMissing', selector: { boolean: {} } },
@@ -30,9 +31,9 @@ class ArtworkOverrideEditor extends BaseEditor {
   @property({ type: Number }) index!: number;
 
   protected render(): TemplateResult {
-    const playerConfig = this.config.player ?? {};
-    const override = playerConfig.mediaArtworkOverrides?.[this.index] ?? { ifMissing: false };
-    const isExisting = !!playerConfig.mediaArtworkOverrides?.[this.index];
+    const playerConfig = normalizePlayerConfig(this.config.player) ?? {};
+    const override = playerConfig.artwork?.overrides?.[this.index] ?? { ifMissing: false };
+    const isExisting = !!playerConfig.artwork?.overrides?.[this.index];
     return html`
       <h3>Add/Edit Artwork Override</h3>
       <sonos-card-editor-form
@@ -51,21 +52,21 @@ class ArtworkOverrideEditor extends BaseEditor {
 
   private changed = (ev: CustomEvent) => {
     const changed: MediaArtworkOverride = ev.detail.value;
-    const player = this.config.player ?? {};
-    let overrides = player.mediaArtworkOverrides ?? [];
+    const player = normalizePlayerConfig(this.config.player) ?? {};
+    let overrides = player.artwork?.overrides ?? [];
     if (overrides[this.index]) {
       overrides[this.index] = changed;
     } else {
       overrides = [...overrides, changed];
     }
-    this.config = { ...this.config, player: { ...player, mediaArtworkOverrides: overrides } };
+    this.config = { ...this.config, player: { ...player, artwork: { ...player.artwork, overrides } } };
     this.configChanged();
   };
 
   private delete = () => {
-    const player = this.config.player ?? {};
-    const overrides = player.mediaArtworkOverrides?.filter((_, i) => i !== this.index);
-    this.config = { ...this.config, player: { ...player, mediaArtworkOverrides: overrides } };
+    const player = normalizePlayerConfig(this.config.player) ?? {};
+    const overrides = player.artwork?.overrides?.filter((_, i) => i !== this.index);
+    this.config = { ...this.config, player: { ...player, artwork: { ...player.artwork, overrides } } };
     this.configChanged();
     this.dispatchClose();
   };

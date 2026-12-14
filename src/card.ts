@@ -13,6 +13,7 @@ import { ACTIVE_PLAYER_EVENT, CALL_MEDIA_DONE, CALL_MEDIA_STARTED } from './cons
 import { when } from 'lit/directives/when.js';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { cardDoesNotContainAllSections, getHeight, getWidth, isQueueSupported, isSonosCard } from './utils/utils';
+import { normalizePlayerConfig } from './utils/player-config';
 
 const { GROUPING, GROUPS, MEDIA_BROWSER, PLAYER, VOLUMES, QUEUE, SEARCH } = Section;
 const TITLE_HEIGHT = 2;
@@ -28,6 +29,7 @@ export class Card extends LitElement {
   @state() cancelLoader!: boolean;
   @state() activePlayerId?: string;
   @state() configError: string | null = null;
+  @state() artworkBackgroundExtended = false;
 
   render() {
     this.createStore();
@@ -49,11 +51,11 @@ export class Card extends LitElement {
         </div>
         ${title ? html`<div class="title">${title}</div>` : html``}
         ${this.configError ? html`<div class="no-players">${this.configError}</div>` : html``}
-        <div class="content" style=${this.contentStyle(contentHeight)}>
+        <div class="content" style=${this.contentStyle(contentHeight, showFooter)}>
           ${
             this.activePlayerId
               ? choose(this.section, [
-                  [PLAYER, () => html` <sonos-player .store=${this.store}></sonos-player>`],
+                  [PLAYER, () => html` <sonos-player .store=${this.store} @artwork-background-extended=${this.artworkExtendedListener}></sonos-player>`],
                   [GROUPS, () => html` <sonos-groups .store=${this.store} @active-player=${this.activePlayerListener}></sonos-groups>`],
                   [GROUPING, () => html`<sonos-grouping .store=${this.store} @active-player=${this.activePlayerListener}></sonos-grouping>`],
                   [VOLUMES, () => html` <sonos-volumes .store=${this.store}></sonos-volumes>`],
@@ -117,6 +119,10 @@ export class Card extends LitElement {
   private hashChangeListener = () => {
     this.activePlayerId = undefined;
     this.createStore();
+  };
+
+  private artworkExtendedListener = (event: Event) => {
+    this.artworkBackgroundExtended = !!(event as CustomEvent).detail?.extended;
   };
 
   private showSectionListener = (event: Event) => {
@@ -204,18 +210,21 @@ export class Card extends LitElement {
     return styleMap({
       height: `${height}rem`,
       padding: '0 1rem',
+      position: 'relative',
     });
   }
 
-  private contentStyle(height: number) {
+  private contentStyle(height: number, showFooter: boolean) {
+    const extendToFooter = showFooter && this.section === PLAYER && this.artworkBackgroundExtended;
     return styleMap({
-      overflowY: 'auto',
+      overflowY: extendToFooter ? 'visible' : 'auto',
       height: `${height}rem`,
     });
   }
 
   setConfig(config: CardConfig) {
     const newConfig = JSON.parse(JSON.stringify(config));
+    newConfig.player = normalizePlayerConfig(newConfig.player);
     for (const [key, value] of Object.entries(newConfig)) {
       if (Array.isArray(value) && value.length === 0) {
         delete newConfig[key];

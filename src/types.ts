@@ -55,22 +55,57 @@ interface StyleConfig {
   borderRadius?: string;
 }
 
+export interface ArtworkBackgroundConfig {
+  enabled?: boolean;
+  blur?: number;
+  overlayColor?: string;
+  overlayOpacity?: number;
+  overlayCoverCard?: boolean;
+  extendToFooter?: boolean;
+}
+
+/** @deprecated Use ArtworkBackgroundConfig under player.artwork.background. */
+export interface ArtworkAsBackgroundConfig {
+  coverCard?: boolean;
+  extendToFooter?: boolean;
+}
+
+export interface ArtworkConfig {
+  hide?: boolean;
+  borderRadius?: number;
+  hostname?: string;
+  minHeight?: number;
+  fallback?: string;
+  overrides?: MediaArtworkOverride[];
+  background?: boolean | ArtworkBackgroundConfig;
+}
+
 export interface PlayerConfig {
-  artworkAsBackground?: boolean;
+  artwork?: ArtworkConfig;
+  /** @deprecated Use player.artwork instead. */
+  artworkAsBackground?: boolean | ArtworkAsBackgroundConfig;
+  /** @deprecated Use player.artwork instead. */
   artworkAsBackgroundBlur?: number;
+  /** @deprecated Use player.artwork instead. */
   artworkBorderRadius?: number;
+  /** @deprecated Use player.artwork instead. */
   artworkHostname?: string;
+  /** @deprecated Use player.artwork instead. */
   artworkMinHeight?: number;
+  /** @deprecated Use player.artwork instead. */
   backgroundOverlayColor?: string;
+  /** @deprecated Use player.artwork instead. */
   controlsAndHeaderBackgroundOpacity?: number;
   controlsColor?: string;
   controlsLargeIcons?: boolean;
   controlsMargin?: string;
+  /** @deprecated Use player.artwork instead. */
   fallbackArtwork?: string;
   fastForwardAndRewindStepSizeSeconds?: number;
   headerEntityFontSize?: number;
   headerSongFontSize?: number;
   hideArtistAlbum?: boolean;
+  /** @deprecated Use player.artwork instead. */
   hideArtwork?: boolean;
   hideControlNextTrackButton?: boolean;
   hideControlFavoriteButton?: boolean;
@@ -86,6 +121,7 @@ export interface PlayerConfig {
   hideVolumeMuteButton?: boolean;
   hideVolumePercentage?: boolean;
   labelWhenNoMediaIsSelected?: string;
+  /** @deprecated Use player.artwork instead. */
   mediaArtworkOverrides?: MediaArtworkOverride[];
   showAudioInputFormat?: boolean;
   showBrowseMediaButton?: boolean;
