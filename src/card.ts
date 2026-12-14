@@ -28,6 +28,7 @@ export class Card extends LitElement {
   @state() cancelLoader!: boolean;
   @state() activePlayerId?: string;
   @state() configError: string | null = null;
+  @state() artworkBackgroundExtended = false;
 
   render() {
     this.createStore();
@@ -53,7 +54,7 @@ export class Card extends LitElement {
           ${
             this.activePlayerId
               ? choose(this.section, [
-                  [PLAYER, () => html` <sonos-player .store=${this.store}></sonos-player>`],
+                  [PLAYER, () => html` <sonos-player .store=${this.store} @artwork-background-extended=${this.artworkExtendedListener}></sonos-player>`],
                   [GROUPS, () => html` <sonos-groups .store=${this.store} @active-player=${this.activePlayerListener}></sonos-groups>`],
                   [GROUPING, () => html`<sonos-grouping .store=${this.store} @active-player=${this.activePlayerListener}></sonos-grouping>`],
                   [VOLUMES, () => html` <sonos-volumes .store=${this.store}></sonos-volumes>`],
@@ -117,6 +118,10 @@ export class Card extends LitElement {
   private hashChangeListener = () => {
     this.activePlayerId = undefined;
     this.createStore();
+  };
+
+  private artworkExtendedListener = (event: Event) => {
+    this.artworkBackgroundExtended = !!(event as CustomEvent).detail?.extended;
   };
 
   private showSectionListener = (event: Event) => {
@@ -200,13 +205,8 @@ export class Card extends LitElement {
     });
   }
 
-  private artworkBackgroundExtendsToFooter() {
-    const artworkAsBackground = this.config.player?.artworkAsBackground;
-    return typeof artworkAsBackground === 'object' && !!artworkAsBackground.extendToFooter;
-  }
-
   footerStyle(height: number) {
-    const extendToFooter = this.section === PLAYER && this.artworkBackgroundExtendsToFooter();
+    const extendToFooter = this.section === PLAYER && this.artworkBackgroundExtended;
     const opacity = this.config.player?.controlsAndHeaderBackgroundOpacity ?? 0.9;
     const overlayColor = this.config.player?.backgroundOverlayColor;
     return styleMap({
@@ -220,7 +220,7 @@ export class Card extends LitElement {
   }
 
   private contentStyle(height: number, showFooter: boolean) {
-    const extendToFooter = showFooter && this.section === PLAYER && this.artworkBackgroundExtendsToFooter();
+    const extendToFooter = showFooter && this.section === PLAYER && this.artworkBackgroundExtended;
     return styleMap({
       overflowY: extendToFooter ? 'visible' : 'auto',
       height: `${height}rem`,

@@ -16,6 +16,7 @@ export class Player extends LitElement {
   private templateUnsubscribe?: () => void;
   private templateGeneration = 0;
   private lastCheckedImageUrl?: string;
+  private lastExtendToFooter = false;
 
   render() {
     this.resolveTemplateImageUrlIfNeeded();
@@ -40,8 +41,8 @@ export class Player extends LitElement {
       : '';
     const hideArtwork = (artworkAsBackground && !blurAmount) || !!hideArtworkConfig;
     const artworkBackgroundConfig = typeof artworkAsBackgroundConfig === 'object' ? artworkAsBackgroundConfig : {};
-    const controlsMarginStyle = controlsMargin && !artworkBackgroundConfig.controlsAndHeaderFullWidthBackground ? `margin: ${controlsMargin}` : '';
     const fullWidth = !!artworkBackgroundConfig.controlsAndHeaderFullWidthBackground && artworkAsBackground;
+    const controlsMarginStyle = controlsMargin && !fullWidth ? `margin: ${controlsMargin}` : '';
     const sections = this.store.config.sections;
     const showFooter = !sections || sections.length > 1;
     const extendToFooter = !!artworkBackgroundConfig.extendToFooter && artworkAsBackground && showFooter;
@@ -55,7 +56,7 @@ export class Player extends LitElement {
       .filter(Boolean)
       .join(' ');
     const extendStyle = extendToFooter ? `--footer-height: ${footerHeight}rem;` : '';
-    const fullContainerStyle = [containerStyle, extendStyle].filter(Boolean).join(' ');
+    const fullContainerStyle = [containerStyle, extendStyle].filter(Boolean).join('; ');
     return html`
       <div class=${containerClass} style=${fullContainerStyle || nothing}>
         <sonos-player-header class="header" background=${artworkAsBackground || nothing} .store=${this.store} ?hidden=${!!hideHeader}></sonos-player-header>
@@ -97,6 +98,14 @@ export class Player extends LitElement {
       }
     };
     img.src = imageUrl;
+  }
+
+  updated() {
+    const extendToFooter = !!this.shadowRoot?.querySelector('.container.extend-to-footer');
+    if (extendToFooter !== this.lastExtendToFooter) {
+      this.lastExtendToFooter = extendToFooter;
+      this.dispatchEvent(new CustomEvent('artwork-background-extended', { detail: { extended: extendToFooter }, bubbles: true, composed: true }));
+    }
   }
 
   connectedCallback() {
