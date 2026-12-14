@@ -97,9 +97,11 @@ export const playerSectionStyles = css`
   }
 
   .container.extend-to-footer {
+    height: calc(100% + var(--footer-height, 5rem));
     min-height: calc(100% + var(--footer-height, 5rem));
     padding-bottom: var(--footer-height, 5rem);
     box-sizing: border-box;
+    grid-template-rows: min-content minmax(0, 1fr) min-content;
   }
 
   [hidden] {

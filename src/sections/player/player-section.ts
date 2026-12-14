@@ -16,7 +16,7 @@ export class Player extends LitElement {
   private templateUnsubscribe?: () => void;
   private templateGeneration = 0;
   private lastCheckedImageUrl?: string;
-  private lastExtendToFooter = false;
+  private lastExtendToFooter?: boolean;
 
   render() {
     this.resolveTemplateImageUrlIfNeeded();

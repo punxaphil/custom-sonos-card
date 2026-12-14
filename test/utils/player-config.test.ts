@@ -45,3 +45,8 @@ it('keeps blur implying background and leaves other config untouched', () => {
   expect(normalizePlayerConfig({ hideHeader: true })).toEqual({ hideHeader: true });
   expect(normalizePlayerConfig(undefined)).toBeUndefined();
 });
+
+it('lets explicit background false win over deprecated options', () => {
+  expect(normalizePlayerConfig({ artworkAsBackground: true, artwork: { background: false } })?.artwork?.background).toBeUndefined();
+  expect(normalizePlayerConfig({ artworkAsBackgroundBlur: 10, artwork: { background: { enabled: false } } })?.artwork?.background).toBeUndefined();
+});

@@ -56,6 +56,7 @@ interface StyleConfig {
 }
 
 export interface ArtworkBackgroundConfig {
+  enabled?: boolean;
   blur?: number;
   overlayColor?: string;
   overlayOpacity?: number;

@@ -40,6 +40,9 @@ export function normalizePlayerConfig(player: PlayerConfig | undefined): PlayerC
 function normalizeArtworkBackground(player: PlayerConfig): ArtworkBackgroundConfig | undefined {
   const deprecated = typeof player.artworkAsBackground === 'object' ? player.artworkAsBackground : undefined;
   const current = typeof player.artwork?.background === 'object' ? player.artwork.background : undefined;
+  if (player.artwork?.background === false || current?.enabled === false) {
+    return undefined;
+  }
   const blur = current?.blur ?? player.artworkAsBackgroundBlur;
   const enabled = player.artwork?.background === true || !!current || player.artworkAsBackground === true || !!deprecated || (blur ?? 0) > 0;
   if (!enabled) {
