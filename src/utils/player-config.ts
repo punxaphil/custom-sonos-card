@@ -5,10 +5,35 @@ import { ArtworkBackgroundConfig, ArtworkConfig, PlayerConfig } from '../types';
  * Deprecated top-level artwork options are mapped to their new location;
  * explicitly configured new options win over deprecated ones.
  */
+const DEPRECATED_PLAYER_OPTIONS: Record<string, string> = {
+  artworkAsBackground: 'player.artwork.background',
+  artworkAsBackgroundBlur: 'player.artwork.background.blur',
+  artworkBorderRadius: 'player.artwork.borderRadius',
+  artworkHostname: 'player.artwork.hostname',
+  artworkMinHeight: 'player.artwork.minHeight',
+  backgroundOverlayColor: 'player.artwork.background.overlayColor',
+  controlsAndHeaderBackgroundOpacity: 'player.artwork.background.overlayOpacity',
+  fallbackArtwork: 'player.artwork.fallback',
+  hideArtwork: 'player.artwork.hide',
+  mediaArtworkOverrides: 'player.artwork.overrides',
+};
+
+const warnedDeprecatedOptions = new Set<string>();
+
+function warnDeprecatedPlayerOptions(player: PlayerConfig) {
+  for (const [option, replacement] of Object.entries(DEPRECATED_PLAYER_OPTIONS)) {
+    if (player[option as keyof PlayerConfig] !== undefined && !warnedDeprecatedOptions.has(option)) {
+      warnedDeprecatedOptions.add(option);
+      console.warn(`[sonos-card] player.${option} is deprecated, use ${replacement} instead.`);
+    }
+  }
+}
+
 export function normalizePlayerConfig(player: PlayerConfig | undefined): PlayerConfig | undefined {
   if (!player) {
     return player;
   }
+  warnDeprecatedPlayerOptions(player);
   const { artwork } = player;
   const rest = { ...player };
   delete rest.artwork;

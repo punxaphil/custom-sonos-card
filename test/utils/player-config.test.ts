@@ -50,3 +50,13 @@ it('lets explicit background false win over deprecated options', () => {
   expect(normalizePlayerConfig({ artworkAsBackground: true, artwork: { background: false } })?.artwork?.background).toBeUndefined();
   expect(normalizePlayerConfig({ artworkAsBackgroundBlur: 10, artwork: { background: { enabled: false } } })?.artwork?.background).toBeUndefined();
 });
+
+it('warns once per deprecated option', async () => {
+  const { vi } = await import('vitest');
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  normalizePlayerConfig({ artworkHostname: 'http://host' });
+  normalizePlayerConfig({ artworkHostname: 'http://host' });
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('player.artworkHostname is deprecated, use player.artwork.hostname'));
+  warn.mockRestore();
+});
