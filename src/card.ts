@@ -207,18 +207,10 @@ export class Card extends LitElement {
   }
 
   footerStyle(height: number) {
-    const background = this.config.player?.artwork?.background;
-    const coverCard = typeof background === 'object' && !!background.overlayCoverCard;
-    const extendToFooter = this.section === PLAYER && this.artworkBackgroundExtended && !coverCard;
-    const opacity = (typeof background === 'object' ? background.overlayOpacity : undefined) ?? 0.9;
-    const overlayColor = typeof background === 'object' ? background.overlayColor : undefined;
     return styleMap({
       height: `${height}rem`,
       padding: '0 1rem',
       position: 'relative',
-      // Section buttons get the same overlay background as header/controls
-      // so they stay readable on top of the extended artwork background.
-      ...(extendToFooter ? { backgroundColor: overlayColor ?? `rgba(var(--rgb-card-background-color), ${opacity})` } : {}),
     });
   }
 

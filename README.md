@@ -273,7 +273,7 @@ player:
     #   overlayColor: 'rgba(0,0,0, 0.3)' # Sets the background overlay color for controls and header.
     #   overlayOpacity: 0.7 # default is 0.9. Adjusts the opacity of the header and controls background. Range 0-1.
     #   overlayCoverCard: true # default is false. The header and controls background overlay covers the whole card instead of floating boxes.
-    #   extendToFooter: true # default is false. The artwork background continues behind the footer menu, and the section buttons get the same overlay background as the header and controls.
+    #   extendToFooter: true # default is false. The artwork background continues behind the footer menu and its section buttons.
   fastForwardAndRewindStepSizeSeconds: 60 # default is 15 seconds
   labelWhenNoMediaIsSelected: 'No media selected'
     overrides: # Show your own selected artwork if certain rules match. These rules will also apply to favorites in the media browser section when applicable.
