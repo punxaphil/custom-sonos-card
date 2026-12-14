@@ -17,6 +17,7 @@ class MediaRow extends LitElement {
   @property({ attribute: false }) item!: MediaPlayerItem;
   @property({ type: Boolean }) selected = false;
   @property({ type: Boolean }) playing = false;
+  @property({ type: Boolean }) played = false;
   @property({ type: Boolean }) searchHighlight = false;
   @property({ type: Boolean }) showCheckbox = false;
   @property({ type: Boolean }) checked = false;
@@ -63,6 +64,7 @@ class MediaRow extends LitElement {
         class=${classMap({
           'row-frame': true,
           current: this.selected,
+          played: this.played && !this.selected,
           'search-highlight': this.searchHighlight,
           dragging: this.dragging,
           'drop-before': this.dropPosition === 'before',
@@ -379,6 +381,12 @@ class MediaRow extends LitElement {
 
         .dragging {
           opacity: 0.5;
+        }
+
+        /* Already-played queue items are greyed out compared to the
+           current and upcoming ones. */
+        .played {
+          opacity: 0.55;
         }
 
         .drop-before {

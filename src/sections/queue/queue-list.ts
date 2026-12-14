@@ -85,6 +85,7 @@ export class QueueList extends LitElement {
                 .item=${item}
                 .selected=${isSelected}
                 .playing=${isPlaying}
+                .played=${this.selectedIndex >= 0 && realIndex < this.selectedIndex}
                 .searchHighlight=${isSearchHighlight}
                 .showCheckbox=${this.selectMode}
                 .showQueueButton=${this.showQueueButton}
