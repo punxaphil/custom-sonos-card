@@ -68,3 +68,25 @@ it('sets row sizing variables on the list item button itself, not an ancestor', 
   expect(partRule).toContain('min-height: var(--ha-row-item-min-height)');
   expect(partRule).toContain('padding-block: 0');
 });
+
+it('greys out already-played queue items', async () => {
+  const queue = document.createElement('sonos-queue-list') as QueueList;
+  const store: Store = Object.create(Store.prototype);
+  store.config = { type: 'custom:sonos-card' };
+  store.activePlayer = Object.assign(Object.create(null), { isPlaying: () => true });
+  queue.store = store;
+  queue.displayItems = ['Played track', 'Current track', 'Up next'].map((title) => ({
+    title,
+    media_content_id: title,
+    media_content_type: 'music',
+  }));
+  queue.selectedIndex = 1;
+  document.body.append(queue);
+  await queue.updateComplete;
+  const rows = [...queue.shadowRoot!.querySelectorAll<LitElement>('ha-list-base sonos-media-row')];
+  await Promise.all(rows.map((row) => row.updateComplete));
+  const frames = rows.map((row) => row.shadowRoot!.querySelector('.row-frame')!);
+  expect(frames[0].classList.contains('played')).toBe(true);
+  expect(frames[1].classList.contains('played')).toBe(false);
+  expect(frames[2].classList.contains('played')).toBe(false);
+});
