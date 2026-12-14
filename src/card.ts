@@ -117,6 +117,12 @@ export class Card extends LitElement {
   }
 
   private hashChangeListener = () => {
+    // In dashboard edit mode Home Assistant strips the hash, which would
+    // reset the active player to the configured entity. Only react when
+    // the hash actually names a player.
+    if (!window.location.hash) {
+      return;
+    }
     this.activePlayerId = undefined;
     this.createStore();
   };
