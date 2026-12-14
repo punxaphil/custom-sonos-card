@@ -99,7 +99,7 @@ export class SearchResults extends LitElement {
                   @library-toggle=${() => this.toggleItemState(index, 'library')}
                   .twoLine=${this.store.config.search?.twoLineItems ?? false}
                   .subtitle=${item.subtitle ?? ''}
-                  .providerLabel=${this.store.config.search?.showProvider ? providerLabel(item.provider) : undefined}
+                  .providerLabel=${this.store.config.search?.showProvider ? providerLabel(item.displayProvider ?? item.provider) : undefined}
                   .store=${this.store}
                 ></sonos-media-row>
               `;
@@ -146,8 +146,8 @@ export class SearchResults extends LitElement {
                     <div class="grid-title">${item.title}</div>
                     ${item.subtitle ? html`<div class="grid-subtitle">${item.subtitle}</div>` : ''}
                     ${
-                      this.store.config.search?.showProvider && providerLabel(item.provider)
-                        ? html`<div class="grid-provider">${providerLabel(item.provider)}</div>`
+                      this.store.config.search?.showProvider && providerLabel(item.displayProvider ?? item.provider)
+                        ? html`<div class="grid-provider">${providerLabel(item.displayProvider ?? item.provider)}</div>`
                         : ''
                     }
                   </div>

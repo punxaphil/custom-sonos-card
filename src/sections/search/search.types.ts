@@ -98,6 +98,8 @@ export interface SearchResultItem {
   inLibrary?: boolean;
   itemId?: string;
   provider?: string;
+  /** Provider to show in the UI; library items resolve to their real provider. */
+  displayProvider?: string;
 }
 
 export interface SearchExecutionState {

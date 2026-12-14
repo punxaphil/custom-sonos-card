@@ -17,7 +17,7 @@ import {
 } from '../sections/search/search.types';
 import { MediaPlayer } from '../model/media-player';
 import { getMusicAssistantCollectionItems, getSpotifyArtistTracks, SPOTIFY_ARTIST_TRACKS_COMMAND } from './music-assistant-collection-service';
-import { getMusicAssistantItemIdentity } from '../utils/music-assistant-uri';
+import { getMusicAssistantItemIdentity, resolveMusicAssistantProvider } from '../utils/music-assistant-uri';
 
 import { EnqueueMode, MusicAssistantFavoritesMediaType } from '../types';
 
@@ -254,6 +254,7 @@ export class MusicAssistantService {
       inLibrary: item.in_library ?? item.uri.startsWith(LIBRARY_URI_PREFIX),
       itemId: item.item_id,
       provider: item.provider,
+      displayProvider: resolveMusicAssistantProvider(item),
     };
   }
 
