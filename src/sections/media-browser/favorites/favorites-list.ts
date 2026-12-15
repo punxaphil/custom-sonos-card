@@ -14,6 +14,7 @@ export class FavoritesList extends LitElement {
   render() {
     const items = getFavoriteItems(this.items, this.store.config);
     const mediaBrowserConfig = this.store.config.mediaBrowser ?? {};
+    const options = { twoLineItems: mediaBrowserConfig.twoLineItems, showProvider: mediaBrowserConfig.showProvider };
     return html`
       <ha-list-base class="list">
         ${items.map((item, index) => {
@@ -24,16 +25,13 @@ export class FavoritesList extends LitElement {
               .previousType=${items[index - 1]?.favoriteType}
             ></sonos-favorite-type-header>
             ${(() => {
-              const display = browseItemDisplay(item, {
-                twoLineItems: mediaBrowserConfig.twoLineItems,
-                showProvider: mediaBrowserConfig.showProvider,
-              });
+              const display = browseItemDisplay(item, options);
               return html`<sonos-media-row
                 @click=${() => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item))}
-                .item=${mediaBrowserConfig.twoLineItems ? { ...item, title: display.title } : item}
+                .item=${{ ...item, title: display.title }}
                 .store=${this.store}
-                .twoLine=${mediaBrowserConfig.twoLineItems ?? false}
-                .subtitle=${mediaBrowserConfig.twoLineItems ? (display.subtitle ?? '') : undefined}
+                .twoLine=${!!options.twoLineItems}
+                .subtitle=${display.subtitle ?? ''}
                 .providerLabel=${display.provider}
               ></sonos-media-row>`;
             })()}

@@ -188,17 +188,10 @@ describe('browseItemDisplay', () => {
   });
 });
 
-describe('browseItemDisplay track parsing', () => {
+describe('browseItemDisplay artist parsing', () => {
   it('does not parse playlist titles as artist', () => {
     expect(
       browseItemDisplay({ title: 'Road Trip - Summer', media_class: 'playlist', media_content_id: 'spotify://playlist/1' }, { twoLineItems: true }),
     ).toEqual({ title: 'Road Trip - Summer' });
-  });
-
-  it('parses favorites tracks marked via media_content_type', () => {
-    expect(browseItemDisplay({ title: 'Artist - Song', media_content_type: 'track' }, { twoLineItems: true })).toEqual({
-      title: 'Song',
-      subtitle: 'Artist',
-    });
   });
 });

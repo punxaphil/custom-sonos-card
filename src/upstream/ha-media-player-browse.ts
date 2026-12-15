@@ -23,7 +23,7 @@ import type { HomeAssistant } from 'custom-card-helpers';
 import { brandsUrl, extractDomainFromBrandUrl, isBrandUrl } from './util/brands-url';
 import { documentationUrl } from './util/documentation-url';
 import { browseItemDisplay, filterOutIgnoredMediaSources, getGridItemSize, stopListActivation } from '../utils/media-browse-utils';
-import { mediaGridCardStyles, renderBrowseGridText, renderMediaGridCard } from '../sections/media-browser/utils';
+import { mediaGridCardStyles, renderMediaGridCard } from '../sections/media-browser/utils';
 // HA components are available at runtime - no need to import
 import type { ManualMediaPickedEvent } from './ha-browse-media-manual';
 import type { TtsMediaPickedEvent } from './ha-browse-media-tts';
@@ -561,6 +561,22 @@ export class HaMediaPlayerBrowse extends LitElement {
     `;
   }
 
+  // Three text rows like search: title, artist, provider. A row is only
+  // rendered when some item in the current view has content for it, so a
+  // view without any artist data (HA browse_media has no artist field;
+  // e.g. Spotify Liked songs via Sonos) collapses the empty artist row
+  // instead of showing dead space, while boxes stay equal height.
+  private _browseDisplay(child: MediaPlayerItem) {
+    const options = { twoLineItems: this.twoLineItems, showProvider: this.showProvider };
+    const siblings = this._currentItem?.children ?? [child];
+    const displays = siblings.map((item) => browseItemDisplay(item, options));
+    return {
+      display: browseItemDisplay(child, options),
+      showSubtitleRow: this.twoLineItems && displays.some((d) => d.subtitle),
+      showProviderRow: this.showProvider && displays.some((d) => d.provider),
+    };
+  }
+
   private _renderGridItem = (child: MediaPlayerItem): TemplateResult => {
     const backgroundImage = child.thumbnail ? this._getThumbnailURLorBase64(child.thumbnail).then((value) => `url(${value})`) : 'none';
 
@@ -597,12 +613,15 @@ export class HaMediaPlayerBrowse extends LitElement {
             ></ha-icon-button>
           `
         : nothing,
-      titleContent: html`
-        <ha-tooltip .for="grid-${slugify(child.title)}" distance="-4"> ${child.title} </ha-tooltip>
-        <div .id="grid-${slugify(child.title)}">
-          ${renderBrowseGridText(child, { twoLineItems: this.twoLineItems, showProvider: this.showProvider })}
-        </div>
-      `,
+      titleContent: (() => {
+        const { display, showSubtitleRow, showProviderRow } = this._browseDisplay(child);
+        return html`
+          <ha-tooltip .for="grid-${slugify(child.title)}" distance="-4"> ${child.title} </ha-tooltip>
+          <div .id="grid-${slugify(child.title)}" class="title">${display.title}</div>
+          ${showSubtitleRow ? html`<div class="browse-subtitle">${display.subtitle || '\u00a0'}</div>` : nothing}
+          ${showProviderRow ? html`<div class="browse-subtitle browse-provider">${display.provider || '\u00a0'}</div>` : nothing}
+        `;
+      })(),
     });
   };
 
@@ -613,16 +632,9 @@ export class HaMediaPlayerBrowse extends LitElement {
     const backgroundImage =
       mediaClass.show_list_images && child.thumbnail ? this._getThumbnailURLorBase64(child.thumbnail).then((value) => `url(${value})`) : 'none';
 
-    const display = browseItemDisplay(child, { twoLineItems: this.twoLineItems, showProvider: this.showProvider });
-    const extraLines = this.twoLineItems || this.showProvider;
+    const { display, showSubtitleRow, showProviderRow } = this._browseDisplay(child);
     return html`
-      <div
-        class="browse-list-row ${classMap({
-          'list-thumbnail': mediaClass.show_list_images === true,
-          'two-line': this.twoLineItems,
-          'extra-lines': extraLines,
-        })}"
-      >
+      <div class="browse-list-row ${classMap({ 'list-thumbnail': mediaClass.show_list_images === true, 'two-line': this.twoLineItems })}">
         <ha-list-item-button @click=${this._childClicked} .item=${child}>
           <div class="graphic" slot="start" style="background-image: ${until(backgroundImage, '')}">
             ${backgroundImage === 'none' && !child.can_play
@@ -633,10 +645,10 @@ export class HaMediaPlayerBrowse extends LitElement {
           </div>
           <span slot="headline" class="title">${display.title}</span>
           ${
-            extraLines
+            showSubtitleRow || showProviderRow
               ? html`<span slot="supporting-text" class="browse-subtitle">
-                  <span class="browse-line">${display.subtitle || '\u00a0'}</span>
-                  <span class="browse-line">${display.provider || '\u00a0'}</span>
+                  ${showSubtitleRow ? html`<div>${display.subtitle || '\u00a0'}</div>` : nothing}
+                  ${showProviderRow ? html`<div>${display.provider || '\u00a0'}</div>` : nothing}
                 </span>`
               : nothing
           }
@@ -1142,19 +1154,21 @@ export class HaMediaPlayerBrowse extends LitElement {
 
         .browse-subtitle {
           color: var(--secondary-text-color);
-          font-size: inherit;
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
 
-        .browse-line {
-          display: block;
-          line-height: 1.35;
-          min-height: 1.35em;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+        .children .browse-subtitle {
+          font-size: calc(var(--sonos-font-size, 1rem) * 0.8);
+          line-height: 1.4;
+          min-height: 1.4em;
+          padding: 0 8px;
+          text-align: left;
+        }
+
+        .children .browse-subtitle:last-child {
+          padding-bottom: 8px;
         }
 
         .browse-list-row.list-thumbnail {

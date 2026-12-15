@@ -155,15 +155,17 @@ const NON_PROVIDER_SCHEMES = new Set(['library', 'media-source', 'http', 'https'
  * Library and media-source ids carry no provider, so none is shown.
  */
 export function browseItemDisplay(
-  item: Pick<MediaPlayerItem, 'title' | 'media_content_id' | 'media_content_type' | 'media_class'>,
+  item: Pick<MediaPlayerItem, 'title' | 'media_class' | 'media_content_id' | 'media_content_type'>,
   options: { twoLineItems?: boolean; showProvider?: boolean },
 ): BrowseItemDisplay {
   let title = item.title;
   let subtitle: string | undefined;
-  // Only tracks carry "Artist - Title"; playlists/albums keep their whole
-  // title ("Road Trip - Summer" is not an artist). Favorites mark tracks via
-  // media_content_type instead of media_class.
-  if (options.twoLineItems && (item.media_class === 'track' || item.media_content_type === 'track')) {
+  // Only tracks carry "Artist - Title"; playlists/albums keep their full
+  // title ("Road Trip - Summer" is not an artist). HA's browse_media
+  // response has no artist field at all, so this parsing is the only
+  // artist source in browse/favorites (search gets artists from MA).
+  const isTrack = item.media_class === 'track' || item.media_content_type === 'track' || item.media_content_type?.endsWith('://track');
+  if (options.twoLineItems && isTrack) {
     const separatorIndex = title.indexOf(' - ');
     if (separatorIndex > 0) {
       subtitle = title.slice(0, separatorIndex).trim() || undefined;
