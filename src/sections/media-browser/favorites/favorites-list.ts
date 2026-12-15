@@ -5,6 +5,7 @@ import { MediaPlayerItem } from '../../../types';
 import { customEvent } from '../../../utils/utils';
 import { listStyle, MEDIA_ITEM_SELECTED } from '../../../constants';
 import { getFavoriteItems } from './favorites-utils';
+import { browseItemDisplay } from '../../../utils/media-browse-utils';
 import './favorite-type-header';
 
 export class FavoritesList extends LitElement {
@@ -12,6 +13,8 @@ export class FavoritesList extends LitElement {
   @property({ type: Array }) items!: MediaPlayerItem[];
   render() {
     const items = getFavoriteItems(this.items, this.store.config);
+    const mediaBrowserConfig = this.store.config.mediaBrowser ?? {};
+    const options = { twoLineItems: mediaBrowserConfig.twoLineItems, showProvider: mediaBrowserConfig.showProvider };
     return html`
       <ha-list-base class="list">
         ${items.map((item, index) => {
@@ -21,7 +24,17 @@ export class FavoritesList extends LitElement {
               .favoriteType=${item.favoriteType}
               .previousType=${items[index - 1]?.favoriteType}
             ></sonos-favorite-type-header>
-            <sonos-media-row @click=${() => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item))} .item=${item} .store=${this.store}></sonos-media-row>
+            ${(() => {
+              const display = browseItemDisplay(item, options);
+              return html`<sonos-media-row
+                @click=${() => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item))}
+                .item=${{ ...item, title: display.title }}
+                .store=${this.store}
+                .twoLine=${!!options.twoLineItems}
+                .subtitle=${display.subtitle ?? ''}
+                .providerLabel=${display.provider}
+              ></sonos-media-row>`;
+            })()}
           `;
         })}
       </ha-list-base>

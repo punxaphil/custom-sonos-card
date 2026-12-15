@@ -1,4 +1,5 @@
 import { CardConfig, CustomFavorite, CustomFavorites, CustomFavoriteThumbnails, MediaPlayerItem } from '../types';
+import { providerLabel } from '../sections/search/search-utils';
 
 export function findMatchingCustomFavorite(
   customFavorites: CustomFavorites | undefined,
@@ -137,4 +138,49 @@ export function renderFavoritesItem(item: MediaPlayerItem, showTitle = true, tit
     <div class="thumbnail" ?hidden=${!item.thumbnail} style=${thumbnailStyle}></div>
     <div class="title" ?hidden=${!showTitle} style=${titleStyle}>${item.title}</div>
   `;
+}
+
+export interface BrowseItemDisplay {
+  title: string;
+  subtitle?: string;
+  provider?: string;
+}
+
+const NON_PROVIDER_SCHEMES = new Set(['library', 'media-source', 'http', 'https', 'tts', 'camera', 'image', 'image_upload']);
+
+/**
+ * Display lines for a browse item. Browse items only carry a title, so the
+ * second line is parsed from "Artist - Title" titles (as in the queue) and
+ * the provider from the content id/type uri scheme (spotify://, ...).
+ * Library and media-source ids carry no provider, so none is shown.
+ */
+export function browseItemDisplay(
+  item: Pick<MediaPlayerItem, 'title' | 'media_class' | 'media_content_id' | 'media_content_type'>,
+  options: { twoLineItems?: boolean; showProvider?: boolean },
+): BrowseItemDisplay {
+  let title = item.title;
+  let subtitle: string | undefined;
+  // Only tracks carry "Artist - Title"; playlists/albums keep their full
+  // title ("Road Trip - Summer" is not an artist). HA's browse_media
+  // response has no artist field at all, so this parsing is the only
+  // artist source in browse/favorites (search gets artists from MA).
+  const isTrack = item.media_class === 'track' || item.media_content_type === 'track' || item.media_content_type?.endsWith('://track');
+  if (options.twoLineItems && isTrack) {
+    const separatorIndex = title.indexOf(' - ');
+    if (separatorIndex > 0) {
+      subtitle = title.slice(0, separatorIndex).trim() || undefined;
+      title = title.slice(separatorIndex + 3).trim();
+    }
+  }
+  let provider: string | undefined;
+  if (options.showProvider) {
+    for (const uri of [item.media_content_id, item.media_content_type]) {
+      const scheme = uri?.split('://')[0];
+      if (scheme && uri?.includes('://') && !NON_PROVIDER_SCHEMES.has(scheme)) {
+        provider = providerLabel(scheme);
+        break;
+      }
+    }
+  }
+  return { title, subtitle, provider };
 }

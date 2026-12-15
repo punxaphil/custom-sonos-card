@@ -16,6 +16,16 @@ export const MEDIA_BROWSER_SCHEMA = [
     name: 'onlyFavorites',
     selector: { boolean: {} },
   },
+  {
+    name: 'twoLineItems',
+    selector: { boolean: {} },
+    help: 'Show browse items in two lines (title and artist) with larger thumbnails',
+  },
+  {
+    name: 'showProvider',
+    selector: { boolean: {} },
+    help: 'Show which music provider each browse item comes from, when known',
+  },
 ];
 
 export const SHOW_ONLY_ITEMS_SCHEMA = [

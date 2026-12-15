@@ -1,8 +1,10 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
+import { styleMap } from 'lit-html/directives/style-map.js';
 import { mdiBookmark } from '@mdi/js';
 import Store from '../../model/store';
 import { MediaBrowserShortcut, MediaPlayerItem } from '../../types';
 import '../../components/icon-button';
+import { browseItemDisplay } from '../../utils/media-browse-utils';
 
 export const mediaGridCardStyles = css`
   .child {
@@ -67,10 +69,30 @@ export const mediaGridCardStyles = css`
     white-space: nowrap;
   }
 
+  .child .title.bold-title {
+    font-weight: 500;
+  }
+
   .child ha-card .title {
     margin-bottom: 6px;
     padding-left: 8px;
     padding-right: 8px;
+  }
+
+  .grid-text {
+    padding: 7px 8px 6px;
+  }
+
+  .grid-text .grid-line {
+    color: var(--secondary-text-color);
+    font-size: calc(var(--sonos-font-size, 1rem) * 0.8);
+    font-weight: normal;
+    line-height: 1.35;
+    min-height: 1.35em;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   ha-card:hover .image {
@@ -115,5 +137,28 @@ export function renderShortcutButton(shortcut: MediaBrowserShortcut | undefined,
     <sonos-icon-button class=${isActive ? 'shortcut-active' : ''} @click=${onClick} title=${shortcut.name} .path=${icon.startsWith('mdi:') ? undefined : icon}>
       ${icon.startsWith('mdi:') ? html`<ha-icon .icon=${icon}></ha-icon>` : nothing}
     </sonos-icon-button>
+  `;
+}
+
+/**
+ * Grid card text. With twoLineItems/showProvider on, always three lines —
+ * title, artist/subtitle, provider — like the search grid, with empty lines
+ * reserving their height so all boxes in a row are equally tall.
+ */
+export function renderBrowseGridText(
+  item: MediaPlayerItem,
+  options: { twoLineItems?: boolean; showProvider?: boolean },
+  titleStyle?: ReturnType<typeof styleMap>,
+) {
+  if (!options.twoLineItems && !options.showProvider) {
+    return html`<div class="title" style=${titleStyle ?? ''}>${item.title}</div>`;
+  }
+  const display = browseItemDisplay(item, options);
+  return html`
+    <div class="grid-text">
+      <div class="grid-line" style=${titleStyle ?? ''}>${display.title}</div>
+      <div class="grid-line">${display.subtitle || '\u00a0'}</div>
+      <div class="grid-line">${display.provider || '\u00a0'}</div>
+    </div>
   `;
 }

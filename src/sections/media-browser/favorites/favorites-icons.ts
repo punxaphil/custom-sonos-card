@@ -7,6 +7,7 @@ import { MEDIA_ITEM_SELECTED, mediaItemTitleStyle } from '../../../constants';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { mediaGridCardStyles, renderMediaGridCard } from '../utils';
 import { getFavoriteItems } from './favorites-utils';
+import { browseItemDisplay } from '../../../utils/media-browse-utils';
 import './favorite-type-header';
 
 export class FavoritesIcons extends LitElement {
@@ -18,6 +19,10 @@ export class FavoritesIcons extends LitElement {
     const favoritesConfig: FavoritesConfig = this.store.config.mediaBrowser?.favorites ?? {};
 
     const items = getFavoriteItems(this.items, this.store.config);
+    const options = { twoLineItems: mediaBrowserConfig.twoLineItems, showProvider: mediaBrowserConfig.showProvider };
+    const displays = items.map((item) => browseItemDisplay(item, options));
+    const showSubtitleRow = !!options.twoLineItems && displays.some((d) => d.subtitle);
+    const showProviderRow = !!options.showProvider && displays.some((d) => d.provider);
     return html`
       <div class="icons">
         ${items.map((item, index) => {
@@ -44,7 +49,13 @@ export class FavoritesIcons extends LitElement {
                 thumbnailContent: item.thumbnail
                   ? html`<div class="image" style=${imageStyle}></div>`
                   : html`<div class="image image-placeholder" style=${thumbnailInset ? imageStyle : ''}></div>`,
-                titleContent: showTitle ? html`<div class="title" style=${titleStyle}>${item.title}</div>` : nothing,
+                titleContent: showTitle
+                  ? html`<div class="title ${options.twoLineItems || options.showProvider ? 'bold-title' : ''}" style=${titleStyle}>
+                        ${displays[index].title}
+                      </div>
+                      ${showSubtitleRow ? html`<div class="browse-subtitle">${displays[index].subtitle || '\u00a0'}</div>` : nothing}
+                      ${showProviderRow ? html`<div class="browse-subtitle">${displays[index].provider || '\u00a0'}</div>` : nothing}`
+                  : nothing,
                 cardStyle: favoritesConfig.iconBorder ? `border:${favoritesConfig.iconBorder};` : '',
               })}
             </div>
@@ -75,6 +86,22 @@ export class FavoritesIcons extends LitElement {
 
         .image-placeholder {
           background: var(--secondary-background-color);
+        }
+
+        .browse-subtitle {
+          color: var(--secondary-text-color);
+          font-size: calc(var(--sonos-font-size, 1rem) * 0.8);
+          line-height: 1.4;
+          min-height: 1.4em;
+          padding: 0 8px;
+          text-align: left;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .browse-subtitle:last-child {
+          padding-bottom: 8px;
         }
       `,
     ];
