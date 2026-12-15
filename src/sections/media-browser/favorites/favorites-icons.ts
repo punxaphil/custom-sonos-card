@@ -50,7 +50,9 @@ export class FavoritesIcons extends LitElement {
                   ? html`<div class="image" style=${imageStyle}></div>`
                   : html`<div class="image image-placeholder" style=${thumbnailInset ? imageStyle : ''}></div>`,
                 titleContent: showTitle
-                  ? html`<div class="title" style=${titleStyle}>${displays[index].title}</div>
+                  ? html`<div class="title ${options.twoLineItems || options.showProvider ? 'bold-title' : ''}" style=${titleStyle}>
+                        ${displays[index].title}
+                      </div>
                       ${showSubtitleRow ? html`<div class="browse-subtitle">${displays[index].subtitle || '\u00a0'}</div>` : nothing}
                       ${showProviderRow ? html`<div class="browse-subtitle">${displays[index].provider || '\u00a0'}</div>` : nothing}`
                   : nothing,

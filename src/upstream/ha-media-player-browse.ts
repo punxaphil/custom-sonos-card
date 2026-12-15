@@ -617,7 +617,7 @@ export class HaMediaPlayerBrowse extends LitElement {
         const { display, showSubtitleRow, showProviderRow } = this._browseDisplay(child);
         return html`
           <ha-tooltip .for="grid-${slugify(child.title)}" distance="-4"> ${child.title} </ha-tooltip>
-          <div .id="grid-${slugify(child.title)}" class="title">${display.title}</div>
+          <div .id="grid-${slugify(child.title)}" class="title ${this.twoLineItems || this.showProvider ? 'bold-title' : ''}">${display.title}</div>
           ${showSubtitleRow ? html`<div class="browse-subtitle">${display.subtitle || '\u00a0'}</div>` : nothing}
           ${showProviderRow ? html`<div class="browse-subtitle browse-provider">${display.provider || '\u00a0'}</div>` : nothing}
         `;
@@ -643,7 +643,7 @@ export class HaMediaPlayerBrowse extends LitElement {
                 ></ha-svg-icon>`
               : nothing}
           </div>
-          <span slot="headline" class="title">${display.title}</span>
+          <span slot="headline" class="title ${this.twoLineItems || this.showProvider ? 'bold-title' : ''}">${display.title}</span>
           ${
             showSubtitleRow || showProviderRow
               ? html`<span slot="supporting-text" class="browse-subtitle">
@@ -1150,6 +1150,10 @@ export class HaMediaPlayerBrowse extends LitElement {
 
         .browse-list-row.two-line {
           --list-graphic-size: 56px;
+        }
+
+        .browse-list-row .title.bold-title {
+          font-weight: 500;
         }
 
         .browse-subtitle {

@@ -69,6 +69,10 @@ export const mediaGridCardStyles = css`
     white-space: nowrap;
   }
 
+  .child .title.bold-title {
+    font-weight: 500;
+  }
+
   .child ha-card .title {
     margin-bottom: 6px;
     padding-left: 8px;
