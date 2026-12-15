@@ -155,12 +155,14 @@ const NON_PROVIDER_SCHEMES = new Set(['library', 'media-source', 'http', 'https'
  * Library and media-source ids carry no provider, so none is shown.
  */
 export function browseItemDisplay(
-  item: Pick<MediaPlayerItem, 'title' | 'media_content_id' | 'media_content_type'>,
+  item: Pick<MediaPlayerItem, 'title' | 'media_content_id' | 'media_content_type' | 'media_class'>,
   options: { twoLineItems?: boolean; showProvider?: boolean },
 ): BrowseItemDisplay {
   let title = item.title;
   let subtitle: string | undefined;
-  if (options.twoLineItems) {
+  // Only tracks carry "Artist - Title" titles; playlists, albums and
+  // directories may contain " - " as part of their actual name.
+  if (options.twoLineItems && item.media_class === 'track') {
     const separatorIndex = title.indexOf(' - ');
     if (separatorIndex > 0) {
       subtitle = title.slice(0, separatorIndex).trim() || undefined;

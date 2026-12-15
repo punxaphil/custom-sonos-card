@@ -166,11 +166,19 @@ describe('browseItemDisplay', () => {
   });
 
   it('parses artist to second line and provider from uri scheme', () => {
-    expect(browseItemDisplay({ title: 'Artist - Song', media_content_id: 'spotify://track/1' }, { twoLineItems: true, showProvider: true })).toEqual({
+    expect(
+      browseItemDisplay({ title: 'Artist - Song', media_content_id: 'spotify://track/1', media_class: 'track' }, { twoLineItems: true, showProvider: true }),
+    ).toEqual({
       title: 'Song',
       subtitle: 'Artist',
       provider: 'Spotify',
     });
+  });
+
+  it('does not split playlist or album titles containing a separator', () => {
+    expect(
+      browseItemDisplay({ title: 'Road Trip - Summer', media_content_id: 'spotify://playlist/1', media_class: 'playlist' }, { twoLineItems: true }),
+    ).toEqual({ title: 'Road Trip - Summer' });
   });
 
   it('shows no provider for library or media-source ids', () => {
