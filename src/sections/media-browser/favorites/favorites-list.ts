@@ -17,24 +17,26 @@ export class FavoritesList extends LitElement {
     return html`
       <ha-list-base class="list">
         ${items.map((item, index) => {
-          const display = browseItemDisplay(item, {
-            twoLineItems: mediaBrowserConfig.twoLineItems,
-            showProvider: mediaBrowserConfig.showProvider,
-          });
           return html`
             <sonos-favorite-type-header
               .store=${this.store}
               .favoriteType=${item.favoriteType}
               .previousType=${items[index - 1]?.favoriteType}
             ></sonos-favorite-type-header>
-            <sonos-media-row
-              @click=${() => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item))}
-              .item=${{ ...item, title: display.title }}
-              .store=${this.store}
-              .twoLine=${!!mediaBrowserConfig.twoLineItems}
-              .subtitle=${mediaBrowserConfig.twoLineItems ? (display.subtitle ?? '') : undefined}
-              .providerLabel=${display.provider}
-            ></sonos-media-row>
+            ${(() => {
+              const display = browseItemDisplay(item, {
+                twoLineItems: mediaBrowserConfig.twoLineItems,
+                showProvider: mediaBrowserConfig.showProvider,
+              });
+              return html`<sonos-media-row
+                @click=${() => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item))}
+                .item=${mediaBrowserConfig.twoLineItems ? { ...item, title: display.title } : item}
+                .store=${this.store}
+                .twoLine=${mediaBrowserConfig.twoLineItems ?? false}
+                .subtitle=${mediaBrowserConfig.twoLineItems ? (display.subtitle ?? '') : undefined}
+                .providerLabel=${display.provider}
+              ></sonos-media-row>`;
+            })()}
           `;
         })}
       </ha-list-base>

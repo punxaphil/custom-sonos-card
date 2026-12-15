@@ -5,9 +5,8 @@ import { FavoritesConfig, MediaBrowserConfig, MediaPlayerItem } from '../../../t
 import { customEvent } from '../../../utils/utils';
 import { MEDIA_ITEM_SELECTED, mediaItemTitleStyle } from '../../../constants';
 import { styleMap } from 'lit-html/directives/style-map.js';
-import { mediaGridCardStyles, renderMediaGridCard } from '../utils';
+import { mediaGridCardStyles, renderBrowseGridText, renderMediaGridCard } from '../utils';
 import { getFavoriteItems } from './favorites-utils';
-import { browseItemDisplay } from '../../../utils/media-browse-utils';
 import './favorite-type-header';
 
 export class FavoritesIcons extends LitElement {
@@ -28,11 +27,6 @@ export class FavoritesIcons extends LitElement {
             thumbnailInset ? `top:${thumbnailInset};right:${thumbnailInset};bottom:${thumbnailInset};left:${thumbnailInset};` : '',
             item.thumbnail ? `background-image:url("${item.thumbnail}")` : '',
           ].join(' ');
-          const display = browseItemDisplay(item, {
-            twoLineItems: mediaBrowserConfig.twoLineItems,
-            showProvider: mediaBrowserConfig.showProvider,
-          });
-          const secondLine = [display.subtitle, display.provider].filter(Boolean).join(' · ');
           const titleStyle = styleMap({
             color: favoritesConfig.iconTitleColor ?? '',
             backgroundColor: favoritesConfig.iconTitleBackgroundColor ?? '',
@@ -51,12 +45,7 @@ export class FavoritesIcons extends LitElement {
                   ? html`<div class="image" style=${imageStyle}></div>`
                   : html`<div class="image image-placeholder" style=${thumbnailInset ? imageStyle : ''}></div>`,
                 titleContent: showTitle
-                  ? html`<div class="title" style=${titleStyle}>${display.title}</div>
-                      ${
-                        mediaBrowserConfig.twoLineItems || mediaBrowserConfig.showProvider
-                          ? html`<div class="browse-subtitle">${secondLine || '\u00a0'}</div>`
-                          : nothing
-                      }`
+                  ? renderBrowseGridText(item, { twoLineItems: mediaBrowserConfig.twoLineItems, showProvider: mediaBrowserConfig.showProvider }, titleStyle)
                   : nothing,
                 cardStyle: favoritesConfig.iconBorder ? `border:${favoritesConfig.iconBorder};` : '',
               })}

@@ -23,7 +23,7 @@ import type { HomeAssistant } from 'custom-card-helpers';
 import { brandsUrl, extractDomainFromBrandUrl, isBrandUrl } from './util/brands-url';
 import { documentationUrl } from './util/documentation-url';
 import { browseItemDisplay, filterOutIgnoredMediaSources, getGridItemSize, stopListActivation } from '../utils/media-browse-utils';
-import { mediaGridCardStyles, renderMediaGridCard } from '../sections/media-browser/utils';
+import { mediaGridCardStyles, renderBrowseGridText, renderMediaGridCard } from '../sections/media-browser/utils';
 // HA components are available at runtime - no need to import
 import type { ManualMediaPickedEvent } from './ha-browse-media-manual';
 import type { TtsMediaPickedEvent } from './ha-browse-media-tts';
@@ -597,15 +597,12 @@ export class HaMediaPlayerBrowse extends LitElement {
             ></ha-icon-button>
           `
         : nothing,
-      titleContent: (() => {
-        const display = browseItemDisplay(child, { twoLineItems: this.twoLineItems, showProvider: this.showProvider });
-        const secondLine = [display.subtitle, display.provider].filter(Boolean).join(' · ');
-        return html`
-          <ha-tooltip .for="grid-${slugify(child.title)}" distance="-4"> ${child.title} </ha-tooltip>
-          <div .id="grid-${slugify(child.title)}" class="title">${display.title}</div>
-          ${this.twoLineItems || this.showProvider ? html`<div class="browse-subtitle">${secondLine || '\u00a0'}</div>` : nothing}
-        `;
-      })(),
+      titleContent: html`
+        <ha-tooltip .for="grid-${slugify(child.title)}" distance="-4"> ${child.title} </ha-tooltip>
+        <div .id="grid-${slugify(child.title)}">
+          ${renderBrowseGridText(child, { twoLineItems: this.twoLineItems, showProvider: this.showProvider })}
+        </div>
+      `,
     });
   };
 
@@ -617,9 +614,15 @@ export class HaMediaPlayerBrowse extends LitElement {
       mediaClass.show_list_images && child.thumbnail ? this._getThumbnailURLorBase64(child.thumbnail).then((value) => `url(${value})`) : 'none';
 
     const display = browseItemDisplay(child, { twoLineItems: this.twoLineItems, showProvider: this.showProvider });
-    const secondLine = [display.subtitle, display.provider].filter(Boolean).join(' · ');
+    const extraLines = this.twoLineItems || this.showProvider;
     return html`
-      <div class="browse-list-row ${classMap({ 'list-thumbnail': mediaClass.show_list_images === true, 'two-line': this.twoLineItems })}">
+      <div
+        class="browse-list-row ${classMap({
+          'list-thumbnail': mediaClass.show_list_images === true,
+          'two-line': this.twoLineItems,
+          'extra-lines': extraLines,
+        })}"
+      >
         <ha-list-item-button @click=${this._childClicked} .item=${child}>
           <div class="graphic" slot="start" style="background-image: ${until(backgroundImage, '')}">
             ${backgroundImage === 'none' && !child.can_play
@@ -629,7 +632,14 @@ export class HaMediaPlayerBrowse extends LitElement {
               : nothing}
           </div>
           <span slot="headline" class="title">${display.title}</span>
-          ${secondLine ? html`<span slot="supporting-text" class="browse-subtitle">${secondLine}</span>` : nothing}
+          ${
+            extraLines
+              ? html`<span slot="supporting-text" class="browse-subtitle">
+                  <span class="browse-line">${display.subtitle || '\u00a0'}</span>
+                  <span class="browse-line">${display.provider || '\u00a0'}</span>
+                </span>`
+              : nothing
+          }
         </ha-list-item-button>
         ${child.can_play
           ? html`<ha-icon-button
@@ -1132,14 +1142,19 @@ export class HaMediaPlayerBrowse extends LitElement {
 
         .browse-subtitle {
           color: var(--secondary-text-color);
+          font-size: inherit;
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
 
-        .browse-list-row .title,
-        .browse-list-row .browse-subtitle {
-          font-size: calc(var(--sonos-font-size, 1rem) * 1);
+        .browse-line {
+          display: block;
+          line-height: 1.35;
+          min-height: 1.35em;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
 
         .browse-list-row.list-thumbnail {

@@ -160,7 +160,10 @@ export function browseItemDisplay(
 ): BrowseItemDisplay {
   let title = item.title;
   let subtitle: string | undefined;
-  if (options.twoLineItems && item.media_class === 'track') {
+  // Only tracks carry "Artist - Title"; playlists/albums keep their whole
+  // title ("Road Trip - Summer" is not an artist). Favorites mark tracks via
+  // media_content_type instead of media_class.
+  if (options.twoLineItems && (item.media_class === 'track' || item.media_content_type === 'track')) {
     const separatorIndex = title.indexOf(' - ');
     if (separatorIndex > 0) {
       subtitle = title.slice(0, separatorIndex).trim() || undefined;
