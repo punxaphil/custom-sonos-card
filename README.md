@@ -267,13 +267,12 @@ player:
     hostname: http://192.168.0.59:8123 # default is ''. Usually not needed, but depending on your setup your device might not be able to access the artwork on the default host. One example where it could be needed is if you cast the dashboard with Google Cast.
     minHeight: 10 # default is 5. Use this to change the minimum height of the artwork in the player section. Unit is in rem.
     fallback: https://cdn-icons-png.flaticon.com/512/651/651717.png # Override default fallback artwork image if artwork is missing for the currently selected media.
-    asBackground: true # default is false. Will show the artwork as background for the player section. Can also be an object with the options below.
-    # asBackground:
-    #   blur: 10 # default is 0 (no blur). Adds a blur effect to the background artwork and shows the normal artwork on top. Higher values = more blur. Creates a modern look similar to Apple Music. Implies asBackground.
-    #   overlayColor: 'rgba(0,0,0, 0.3)' # Sets the background overlay color for controls and header.
-    #   overlayOpacity: 0.7 # default is 0.9. Adjusts the opacity of the header and controls background. Range 0-1.
-    #   overlayCoverCard: true # default is false. The header and controls background overlay covers the whole card instead of floating boxes.
-    #   extendToFooter: true # default is false. The artwork background continues behind the footer menu and its section buttons.
+    asBackground: # default is false. Shows the artwork as background for the player section. Use `asBackground: true` for defaults, or an object with any of these options:
+      blur: 10 # default is 0 (no blur). Adds a blur effect to the background artwork and shows the normal artwork on top. Higher values = more blur. Creates a modern look similar to Apple Music.
+      overlayColor: 'rgba(0,0,0, 0.3)' # Sets the background overlay color for controls and header.
+      overlayOpacity: 0.7 # default is 0.9. Adjusts the opacity of the header and controls background. Range 0-1.
+      overlayCoverCard: true # default is false. The header and controls background overlay covers the whole card instead of floating boxes.
+      extendToFooter: true # default is false. The artwork background continues behind the footer menu and its section buttons.
   fastForwardAndRewindStepSizeSeconds: 60 # default is 15 seconds
   labelWhenNoMediaIsSelected: 'No media selected'
     overrides: # Show your own selected artwork if certain rules match. These rules will also apply to favorites in the media browser section when applicable.
