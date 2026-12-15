@@ -175,12 +175,6 @@ describe('browseItemDisplay', () => {
     });
   });
 
-  it('does not split playlist or album titles containing a separator', () => {
-    expect(
-      browseItemDisplay({ title: 'Road Trip - Summer', media_content_id: 'spotify://playlist/1', media_class: 'playlist' }, { twoLineItems: true }),
-    ).toEqual({ title: 'Road Trip - Summer' });
-  });
-
   it('shows no provider for library or media-source ids', () => {
     expect(browseItemDisplay({ title: 'Album', media_content_id: 'library://album/1' }, { showProvider: true }).provider).toBeUndefined();
     expect(browseItemDisplay({ title: 'Albums', media_content_id: 'media-source://albums' }, { showProvider: true }).provider).toBeUndefined();
@@ -191,5 +185,13 @@ describe('browseItemDisplay', () => {
       title: 'Road Trip - Summer',
       provider: 'YouTube Music',
     });
+  });
+});
+
+describe('browseItemDisplay title parsing', () => {
+  it('does not split playlist titles', () => {
+    expect(
+      browseItemDisplay({ title: 'Road Trip - Summer', media_content_id: 'spotify://playlist/1', media_class: 'playlist' }, { twoLineItems: true }),
+    ).toEqual({ title: 'Road Trip - Summer' });
   });
 });

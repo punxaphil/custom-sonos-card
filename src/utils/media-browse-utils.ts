@@ -160,8 +160,6 @@ export function browseItemDisplay(
 ): BrowseItemDisplay {
   let title = item.title;
   let subtitle: string | undefined;
-  // Only tracks carry "Artist - Title" titles; playlists, albums and
-  // directories may contain " - " as part of their actual name.
   if (options.twoLineItems && item.media_class === 'track') {
     const separatorIndex = title.indexOf(' - ');
     if (separatorIndex > 0) {

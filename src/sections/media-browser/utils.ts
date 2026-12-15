@@ -73,6 +73,19 @@ export const mediaGridCardStyles = css`
     padding-right: 8px;
   }
 
+  .child .browse-subtitle {
+    color: var(--secondary-text-color);
+    font-size: calc(var(--sonos-font-size, 1rem) * 0.8);
+    font-weight: normal;
+    text-align: left;
+    padding-inline: 8px;
+    padding-bottom: 6px;
+    margin-top: -4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   ha-card:hover .image {
     filter: brightness(70%);
     transition: filter 0.5s;

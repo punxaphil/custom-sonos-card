@@ -603,11 +603,7 @@ export class HaMediaPlayerBrowse extends LitElement {
         return html`
           <ha-tooltip .for="grid-${slugify(child.title)}" distance="-4"> ${child.title} </ha-tooltip>
           <div .id="grid-${slugify(child.title)}" class="title">${display.title}</div>
-          ${
-            this.twoLineItems || this.showProvider
-              ? html`<div class="browse-subtitle">${secondLine || '\u00a0'}</div>`
-              : nothing
-          }
+          ${this.twoLineItems || this.showProvider ? html`<div class="browse-subtitle">${secondLine || '\u00a0'}</div>` : nothing}
         `;
       })(),
     });
@@ -1136,17 +1132,14 @@ export class HaMediaPlayerBrowse extends LitElement {
 
         .browse-subtitle {
           color: var(--secondary-text-color);
-          font-size: 0.85em;
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
 
-        .children .browse-subtitle {
-          padding: 0 8px 8px;
-          text-align: left;
-          line-height: 1.2em;
-          min-height: 1.2em;
+        .browse-list-row .title,
+        .browse-list-row .browse-subtitle {
+          font-size: calc(var(--sonos-font-size, 1rem) * 1);
         }
 
         .browse-list-row.list-thumbnail {
