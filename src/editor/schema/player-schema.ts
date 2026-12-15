@@ -31,7 +31,7 @@ export const PLAYER_SCHEMA = [
         help: 'Override default fallback artwork image if artwork is missing',
       },
       {
-        name: 'background',
+        name: 'asBackground',
         type: 'expandable',
         schema: [
           {

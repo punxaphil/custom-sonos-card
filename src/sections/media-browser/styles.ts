@@ -9,15 +9,14 @@ export const mediaBrowserStyles = css`
   }
   .header {
     display: flex;
+    justify-content: space-between;
     align-items: center;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--divider-color);
-    background: var(--card-background-color);
+    padding: 0.5rem;
   }
   .title {
     flex: 1;
-    font-weight: 500;
-    font-size: calc(var(--sonos-font-size, 1rem) * 1.1);
+    font-weight: bold;
+    font-size: calc(var(--sonos-font-size, 1rem) * 1.2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -31,6 +30,7 @@ export const mediaBrowserStyles = css`
     gap: 0.25rem;
     min-width: 0;
     max-width: 100%;
+    padding: 0.5rem;
   }
   .title-section .title {
     flex: 0;
@@ -41,7 +41,7 @@ export const mediaBrowserStyles = css`
     max-width: 100%;
   }
   .player-name {
-    font-size: calc(var(--sonos-font-size, 1rem) * 0.8);
+    font-size: calc(var(--sonos-font-size, 1rem) * 0.85);
     color: var(--secondary-text-color);
     overflow: hidden;
     text-overflow: ellipsis;

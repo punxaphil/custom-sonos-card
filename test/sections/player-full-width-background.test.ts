@@ -28,7 +28,7 @@ async function renderPlayer(playerConfig: Record<string, unknown>) {
   );
   const el = document.createElement('sonos-player') as LitElement & { store: unknown };
   el.store = {
-    config: { player: { artwork: { background: playerConfig.background ?? true } } },
+    config: { player: { artwork: { asBackground: playerConfig.background ?? true } } },
     activePlayer: {
       id: 'media_player.kok',
       members: [],

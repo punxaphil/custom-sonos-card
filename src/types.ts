@@ -62,9 +62,17 @@ export interface ArtworkBackgroundConfig {
   overlayOpacity?: number;
   overlayCoverCard?: boolean;
   extendToFooter?: boolean;
+  /** @deprecated Use enabled instead. */
+  artworkAsBackground?: boolean;
+  /** @deprecated Use blur instead. */
+  artworkAsBackgroundBlur?: number;
+  /** @deprecated Use overlayColor instead. */
+  backgroundOverlayColor?: string;
+  /** @deprecated Use overlayOpacity instead. */
+  controlsAndHeaderBackgroundOpacity?: number;
 }
 
-/** @deprecated Use ArtworkBackgroundConfig under player.artwork.background. */
+/** @deprecated Use ArtworkBackgroundConfig under player.artwork.asBackground. */
 export interface ArtworkAsBackgroundConfig {
   coverCard?: boolean;
   extendToFooter?: boolean;
@@ -77,6 +85,8 @@ export interface ArtworkConfig {
   minHeight?: number;
   fallback?: string;
   overrides?: MediaArtworkOverride[];
+  asBackground?: boolean | ArtworkBackgroundConfig;
+  /** @deprecated Use asBackground instead. */
   background?: boolean | ArtworkBackgroundConfig;
 }
 

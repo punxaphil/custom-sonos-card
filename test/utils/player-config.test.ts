@@ -35,7 +35,7 @@ it('maps deprecated artwork options into player.artwork', () => {
       minHeight: 8,
       fallback: 'fallback.png',
       overrides: [{ mediaTitleEquals: 'TV', imageUrl: 'tv.png' }],
-      background: { blur: 12, overlayColor: 'rgba(0,0,0,0.3)', overlayOpacity: 0.7, overlayCoverCard: true, extendToFooter: true },
+      asBackground: { blur: 12, overlayColor: 'rgba(0,0,0,0.3)', overlayOpacity: 0.7, overlayCoverCard: true, extendToFooter: true },
     },
   });
 });
@@ -45,18 +45,30 @@ it('lets new artwork options win over deprecated ones', () => {
     normalizePlayerConfig({
       artworkMinHeight: 8,
       artworkAsBackgroundBlur: 12,
-      artwork: { minHeight: 4, background: { blur: 3 } },
+      artwork: { minHeight: 4, asBackground: { blur: 3 } },
     })?.artwork,
-  ).toMatchObject({ minHeight: 4, background: { blur: 3 } });
+  ).toMatchObject({ minHeight: 4, asBackground: { blur: 3 } });
 });
 
 it('keeps blur implying background and leaves other config untouched', () => {
-  expect(normalizePlayerConfig({ artworkAsBackgroundBlur: 10 })?.artwork?.background).toMatchObject({ blur: 10 });
+  expect(normalizePlayerConfig({ artworkAsBackgroundBlur: 10 })?.artwork?.asBackground).toMatchObject({ blur: 10 });
   expect(normalizePlayerConfig({ hideHeader: true })).toEqual({ hideHeader: true });
   expect(normalizePlayerConfig(undefined)).toBeUndefined();
 });
 
 it('lets explicit background false win over deprecated options', () => {
-  expect(normalizePlayerConfig({ artworkAsBackground: true, artwork: { background: false } })?.artwork?.background).toBeUndefined();
-  expect(normalizePlayerConfig({ artworkAsBackgroundBlur: 10, artwork: { background: { enabled: false } } })?.artwork?.background).toBeUndefined();
+  expect(normalizePlayerConfig({ artworkAsBackground: true, artwork: { asBackground: false } })?.artwork?.asBackground).toBeUndefined();
+  expect(normalizePlayerConfig({ artworkAsBackgroundBlur: 10, artwork: { asBackground: { enabled: false } } })?.artwork?.asBackground).toBeUndefined();
+});
+
+it('maps deprecated keys nested inside artwork.asBackground', () => {
+  expect(
+    normalizePlayerConfig({
+      artwork: { asBackground: { artworkAsBackground: true, artworkAsBackgroundBlur: 10, overlayCoverCard: true } },
+    })?.artwork?.asBackground,
+  ).toMatchObject({ blur: 10, overlayCoverCard: true });
+});
+
+it('maps artwork.background alias to asBackground', () => {
+  expect(normalizePlayerConfig({ artwork: { background: { blur: 5 } } })?.artwork?.asBackground).toMatchObject({ blur: 5 });
 });
