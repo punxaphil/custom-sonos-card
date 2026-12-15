@@ -22,13 +22,13 @@ export class Player extends LitElement {
     this.resolveTemplateImageUrlIfNeeded();
     this.preloadImageIfNeeded();
     const { artwork, controlsMargin, hideHeader, hideControls } = this.store.config.player ?? {};
-    const backgroundConfig = typeof artwork?.background === 'object' ? artwork.background : {};
+    const backgroundConfig = typeof artwork?.asBackground === 'object' ? artwork.asBackground : {};
     const blurAmount = backgroundConfig.blur ?? 0;
     const backgroundOpacity = backgroundConfig.overlayOpacity ?? 0.9;
     const overlayColor = backgroundConfig.overlayColor;
     const hideArtworkConfig = artwork?.hide;
     const hasRealArtwork = getArtworkImage(this.store, this.resolvedImageUrl).entityImage && this.imageLoaded;
-    const artworkAsBackground = (!!artwork?.background || blurAmount > 0) && hasRealArtwork;
+    const artworkAsBackground = (!!artwork?.asBackground || blurAmount > 0) && hasRealArtwork;
     const opacityStyle = `--background-opacity: ${backgroundOpacity}${overlayColor ? `; --background-overlay-color: ${overlayColor}` : ''}`;
     const containerStyle = artworkAsBackground
       ? blurAmount > 0

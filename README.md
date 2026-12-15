@@ -267,9 +267,9 @@ player:
     hostname: http://192.168.0.59:8123 # default is ''. Usually not needed, but depending on your setup your device might not be able to access the artwork on the default host. One example where it could be needed is if you cast the dashboard with Google Cast.
     minHeight: 10 # default is 5. Use this to change the minimum height of the artwork in the player section. Unit is in rem.
     fallback: https://cdn-icons-png.flaticon.com/512/651/651717.png # Override default fallback artwork image if artwork is missing for the currently selected media.
-    background: true # default is false. Will show the artwork as background for the player section. Can also be an object with the options below.
-    # background:
-    #   blur: 10 # default is 0 (no blur). Adds a blur effect to the background artwork and shows the normal artwork on top. Higher values = more blur. Creates a modern look similar to Apple Music. Implies background.
+    asBackground: true # default is false. Will show the artwork as background for the player section. Can also be an object with the options below.
+    # asBackground:
+    #   blur: 10 # default is 0 (no blur). Adds a blur effect to the background artwork and shows the normal artwork on top. Higher values = more blur. Creates a modern look similar to Apple Music. Implies asBackground.
     #   overlayColor: 'rgba(0,0,0, 0.3)' # Sets the background overlay color for controls and header.
     #   overlayOpacity: 0.7 # default is 0.9. Adjusts the opacity of the header and controls background. Range 0-1.
     #   overlayCoverCard: true # default is false. The header and controls background overlay covers the whole card instead of floating boxes.
@@ -579,7 +579,7 @@ Create a modern look by using a blurred version of the album artwork as backgrou
 type: custom:sonos-card
 player:
   artwork:
-    background:
+    asBackground:
       blur: 10
       overlayOpacity: 0.7
 ```
@@ -790,16 +790,17 @@ These options still work, but are deprecated in favour of the `player.artwork` g
 
 | Deprecated | Use instead |
 | --- | --- |
-| `player.artworkAsBackground` | `player.artwork.background` |
-| `player.artworkAsBackgroundBlur` | `player.artwork.background.blur` |
-| `player.backgroundOverlayColor` | `player.artwork.background.overlayColor` |
-| `player.controlsAndHeaderBackgroundOpacity` | `player.artwork.background.overlayOpacity` |
+| `player.artworkAsBackground` | `player.artwork.asBackground` |
+| `player.artworkAsBackgroundBlur` | `player.artwork.asBackground.blur` |
+| `player.backgroundOverlayColor` | `player.artwork.asBackground.overlayColor` |
+| `player.controlsAndHeaderBackgroundOpacity` | `player.artwork.asBackground.overlayOpacity` |
 | `player.hideArtwork` | `player.artwork.hide` |
 | `player.artworkBorderRadius` | `player.artwork.borderRadius` |
 | `player.artworkHostname` | `player.artwork.hostname` |
 | `player.artworkMinHeight` | `player.artwork.minHeight` |
 | `player.fallbackArtwork` | `player.artwork.fallback` |
 | `player.mediaArtworkOverrides` | `player.artwork.overrides` |
+| `player.artwork.background` | `player.artwork.asBackground` |
 
 # Contributing
 

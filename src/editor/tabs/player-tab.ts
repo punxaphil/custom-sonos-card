@@ -45,9 +45,9 @@ class PlayerTab extends BaseEditor {
     };
     // ha-form may emit empty nested objects; do not enable the artwork
     // background just because the editor was opened.
-    const background = player.artwork.background;
+    const background = player.artwork.asBackground;
     if (background && typeof background === 'object' && !Object.values(background).some((value) => value)) {
-      delete player.artwork.background;
+      delete player.artwork.asBackground;
     }
     if (!Object.values(player.artwork).some((value) => value !== undefined)) {
       delete player.artwork;

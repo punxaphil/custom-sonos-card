@@ -72,7 +72,7 @@ export interface ArtworkBackgroundConfig {
   controlsAndHeaderBackgroundOpacity?: number;
 }
 
-/** @deprecated Use ArtworkBackgroundConfig under player.artwork.background. */
+/** @deprecated Use ArtworkBackgroundConfig under player.artwork.asBackground. */
 export interface ArtworkAsBackgroundConfig {
   coverCard?: boolean;
   extendToFooter?: boolean;
@@ -85,6 +85,8 @@ export interface ArtworkConfig {
   minHeight?: number;
   fallback?: string;
   overrides?: MediaArtworkOverride[];
+  asBackground?: boolean | ArtworkBackgroundConfig;
+  /** @deprecated Use asBackground instead. */
   background?: boolean | ArtworkBackgroundConfig;
 }
 
