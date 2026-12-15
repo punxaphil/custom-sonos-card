@@ -468,6 +468,8 @@ inverseGroupMuteState: true # default is false, which means that only if all pla
 volumeStepSize: 1 # Use this to change the step size when using volume up/down. Default is to use the step size of Home Assistant's media player integration.
 ```
 
+The volumes section lists the members of the selected player's group. Some group players do not expose their members to Home Assistant, for example Google Cast speaker groups, so only the group itself is shown. In that case, use the grouping section for individual volume control instead: it lists all entities from the card configuration with a volume slider each, so add the individual speakers to `entities` and include `grouping` in `sections`.
+
 ### Queue Configuration
 
 ```yaml
