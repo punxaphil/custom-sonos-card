@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterOutIgnoredMediaSources, MediaBrowserFilter } from '../../src/utils/media-browse-utils';
+import { browseItemDisplay, filterOutIgnoredMediaSources, MediaBrowserFilter } from '../../src/utils/media-browse-utils';
 
 interface TestItem {
   media_content_id?: string;
@@ -157,5 +157,31 @@ describe('filterOutIgnoredMediaSources', () => {
     const result = filterOutIgnoredMediaSources(baseItems, filter);
 
     expect(result).toHaveLength(6);
+  });
+});
+
+describe('browseItemDisplay', () => {
+  it('leaves title untouched without options', () => {
+    expect(browseItemDisplay({ title: 'Artist - Song', media_content_id: 'spotify://track/1' }, {})).toEqual({ title: 'Artist - Song' });
+  });
+
+  it('parses artist to second line and provider from uri scheme', () => {
+    expect(browseItemDisplay({ title: 'Artist - Song', media_content_id: 'spotify://track/1' }, { twoLineItems: true, showProvider: true })).toEqual({
+      title: 'Song',
+      subtitle: 'Artist',
+      provider: 'Spotify',
+    });
+  });
+
+  it('shows no provider for library or media-source ids', () => {
+    expect(browseItemDisplay({ title: 'Album', media_content_id: 'library://album/1' }, { showProvider: true }).provider).toBeUndefined();
+    expect(browseItemDisplay({ title: 'Albums', media_content_id: 'media-source://albums' }, { showProvider: true }).provider).toBeUndefined();
+  });
+
+  it('falls back to content type scheme and keeps titles without separator whole', () => {
+    expect(browseItemDisplay({ title: 'Road Trip - Summer', media_content_type: 'ytmusic://playlist' }, { showProvider: true })).toEqual({
+      title: 'Road Trip - Summer',
+      provider: 'YouTube Music',
+    });
   });
 });

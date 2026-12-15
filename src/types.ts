@@ -182,6 +182,8 @@ export interface MediaBrowserConfig {
   onlyFavorites?: boolean;
   shortcut?: MediaBrowserShortcut;
   showOnlyItems?: string[];
+  showProvider?: boolean;
+  twoLineItems?: boolean;
 }
 
 export interface GroupsConfig {

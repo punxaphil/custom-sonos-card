@@ -362,6 +362,8 @@ mediaBrowser:
     - AI Generated Images
   itemsPerRow: 1 # default is 4. Use this to show items as list. Applies to both favorites and media browser.
   onlyFavorites: true # default is false. Hides the media browser button, showing only favorites.
+  twoLineItems: true # default is false. Shows browse items in two lines (title and artist, parsed from "Artist - Title" titles) with larger thumbnails, like search.twoLineItems.
+  showProvider: true # default is false. Shows which music provider each browse item comes from, when the item id carries it (e.g. spotify://). Library items have no provider to show.
   shortcut: # Optional shortcut button for quick access to a specific folder in the media browser. media_content_id, media_content_type, and name are required.
     media_content_id: 'media-source://spotify/library/made-for-you' # Required: The content ID of the folder
     media_content_type: 'spotify://library' # Required: The content type

@@ -181,6 +181,8 @@ export class MediaBrowserBrowser extends LitElement {
           .itemsPerRow=${config.itemsPerRow}
           .showOnlyItems=${config.showOnlyItems}
           .hideItems=${config.hideItems}
+          .twoLineItems=${config.twoLineItems ?? false}
+          .showProvider=${config.showProvider ?? false}
           .action=${'play'}
           @media-picked=${this.onMediaPicked}
           @media-browsed=${this.onMediaBrowsed}
