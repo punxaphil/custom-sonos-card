@@ -27,6 +27,22 @@ function warnDeprecatedPlayerOptions(player: PlayerConfig) {
       console.warn(`[sonos-card] player.${option} is deprecated, use ${replacement} instead.`);
     }
   }
+  // Deprecated keys mistakenly nested inside player.artwork.background
+  // are mapped too, so old config keeps working wherever it ended up.
+  const background = typeof player.artwork?.background === 'object' ? player.artwork.background : undefined;
+  const nested: Record<string, string> = {
+    artworkAsBackground: 'player.artwork.background.enabled',
+    artworkAsBackgroundBlur: 'player.artwork.background.blur',
+    backgroundOverlayColor: 'player.artwork.background.overlayColor',
+    controlsAndHeaderBackgroundOpacity: 'player.artwork.background.overlayOpacity',
+  };
+  for (const [option, replacement] of Object.entries(nested)) {
+    const key = `background.${option}`;
+    if (background?.[option as keyof ArtworkBackgroundConfig] !== undefined && !warnedDeprecatedOptions.has(key)) {
+      warnedDeprecatedOptions.add(key);
+      console.warn(`[sonos-card] player.artwork.background.${option} is deprecated, use ${replacement} instead.`);
+    }
+  }
 }
 
 export function normalizePlayerConfig(player: PlayerConfig | undefined): PlayerConfig | undefined {
@@ -68,15 +84,15 @@ function normalizeArtworkBackground(player: PlayerConfig): ArtworkBackgroundConf
   if (player.artwork?.background === false || current?.enabled === false) {
     return undefined;
   }
-  const blur = current?.blur ?? player.artworkAsBackgroundBlur;
+  const blur = current?.blur ?? current?.artworkAsBackgroundBlur ?? player.artworkAsBackgroundBlur;
   const enabled = player.artwork?.background === true || !!current || player.artworkAsBackground === true || !!deprecated || (blur ?? 0) > 0;
   if (!enabled) {
     return undefined;
   }
   return {
     blur,
-    overlayColor: current?.overlayColor ?? player.backgroundOverlayColor,
-    overlayOpacity: current?.overlayOpacity ?? player.controlsAndHeaderBackgroundOpacity,
+    overlayColor: current?.overlayColor ?? current?.backgroundOverlayColor ?? player.backgroundOverlayColor,
+    overlayOpacity: current?.overlayOpacity ?? current?.controlsAndHeaderBackgroundOpacity ?? player.controlsAndHeaderBackgroundOpacity,
     overlayCoverCard: current?.overlayCoverCard ?? deprecated?.coverCard,
     extendToFooter: current?.extendToFooter ?? deprecated?.extendToFooter,
   };

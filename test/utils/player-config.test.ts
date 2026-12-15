@@ -60,3 +60,11 @@ it('lets explicit background false win over deprecated options', () => {
   expect(normalizePlayerConfig({ artworkAsBackground: true, artwork: { background: false } })?.artwork?.background).toBeUndefined();
   expect(normalizePlayerConfig({ artworkAsBackgroundBlur: 10, artwork: { background: { enabled: false } } })?.artwork?.background).toBeUndefined();
 });
+
+it('maps deprecated keys nested inside artwork.background', () => {
+  expect(
+    normalizePlayerConfig({
+      artwork: { background: { artworkAsBackground: true, artworkAsBackgroundBlur: 10, overlayCoverCard: true } },
+    })?.artwork?.background,
+  ).toMatchObject({ blur: 10, overlayCoverCard: true });
+});
