@@ -67,6 +67,24 @@ export const SHORTCUT_SUB_SCHEMA = [
   },
 ];
 
+export const START_PAGE_SUB_SCHEMA = [
+  {
+    name: 'media_content_id',
+    type: 'string',
+    help: 'The content ID of the folder to open first (use browser DevTools to find this). Overrides the start page set in the UI.',
+  },
+  {
+    name: 'media_content_type',
+    type: 'string',
+    help: 'The content type (e.g., spotify://library)',
+  },
+  {
+    name: 'name',
+    type: 'string',
+    help: 'Name shown as the header title for the start page',
+  },
+];
+
 export const FAVORITES_SUB_SCHEMA = [
   {
     name: 'title',

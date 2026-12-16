@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browseItemDisplay, filterOutIgnoredMediaSources, MediaBrowserFilter } from '../../src/utils/media-browse-utils';
+import { browseItemDisplay, filterOutIgnoredMediaSources, MediaBrowserFilter, validStartPage } from '../../src/utils/media-browse-utils';
 
 interface TestItem {
   media_content_id?: string;
@@ -193,5 +193,48 @@ describe('browseItemDisplay artist parsing', () => {
     expect(
       browseItemDisplay({ title: 'Road Trip - Summer', media_class: 'playlist', media_content_id: 'spotify://playlist/1' }, { twoLineItems: true }),
     ).toEqual({ title: 'Road Trip - Summer' });
+  });
+
+  it('does not parse artist titles as artist', () => {
+    expect(browseItemDisplay({ title: 'Earth - Wind & Fire', media_class: 'artist' }, { twoLineItems: true })).toEqual({
+      title: 'Earth - Wind & Fire',
+    });
+  });
+
+  it('parses artist from album titles', () => {
+    expect(
+      browseItemDisplay(
+        { title: 'The Artist - The Album', media_class: 'album', media_content_id: 'spotify://album/1' },
+        { twoLineItems: true, showProvider: true },
+      ),
+    ).toEqual({ title: 'The Album', subtitle: 'The Artist', provider: 'Spotify' });
+  });
+
+  it('parses artist from album content type uri', () => {
+    expect(browseItemDisplay({ title: 'The Artist - The Album', media_content_type: 'spotify://album' }, { twoLineItems: true })).toEqual({
+      title: 'The Album',
+      subtitle: 'The Artist',
+    });
+    expect(browseItemDisplay({ title: 'The Artist - The Album', media_content_type: 'album' }, { twoLineItems: true })).toEqual({
+      title: 'The Album',
+      subtitle: 'The Artist',
+    });
+  });
+
+  it('keeps album titles without separator whole', () => {
+    expect(browseItemDisplay({ title: 'The Album', media_class: 'album' }, { twoLineItems: true })).toEqual({ title: 'The Album' });
+  });
+});
+
+describe('validStartPage', () => {
+  it('accepts a start page with content id and type', () => {
+    const startPage = { name: 'Albums', media_content_id: 'spotify://albums', media_content_type: 'spotify://library' };
+    expect(validStartPage(startPage)).toEqual(startPage);
+  });
+
+  it('rejects missing or incomplete start pages', () => {
+    expect(validStartPage(undefined)).toBeUndefined();
+    expect(validStartPage({ name: 'Albums', media_content_id: '', media_content_type: 'spotify://library' })).toBeUndefined();
+    expect(validStartPage({ name: 'Albums', media_content_id: 'spotify://albums', media_content_type: '' })).toBeUndefined();
   });
 });

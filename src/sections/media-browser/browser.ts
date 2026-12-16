@@ -12,6 +12,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { mediaBrowserStyles } from './styles';
 import { renderLayoutMenu } from './layout-menu';
 import { playAll, renderShortcutButton } from './utils';
+import { validStartPage } from '../../utils/media-browse-utils';
 
 interface NavigateId {
   media_content_id?: string;
@@ -19,9 +20,9 @@ interface NavigateId {
   title?: string;
 }
 
-let currentPath: NavigateId[] | null = null;
-let currentPathTitle = '';
-let currentFromFavorites = false;
+// Remembered navigation per card (keyed by its config object), so cards
+// with different start pages do not open each other's folders.
+const rememberedPaths = new WeakMap<object, { ids: NavigateId[]; title: string; fromFavorites: boolean }>();
 
 const ROOT_NAV: NavigateId = { media_content_id: undefined, media_content_type: undefined };
 const START_PATH_KEY = 'sonos-card-media-browser-start';
@@ -43,10 +44,11 @@ export class MediaBrowserBrowser extends LitElement {
     super.connectedCallback();
     if (this.initialFavorite) {
       this.navigateToFavorite(this.initialFavorite);
-    } else if (currentPath) {
-      this.navigateIds = currentPath;
-      this.currentTitle = currentPathTitle;
-      this.fromFavorites = currentFromFavorites;
+    } else if (rememberedPaths.has(this.store.config)) {
+      const remembered = rememberedPaths.get(this.store.config)!;
+      this.navigateIds = remembered.ids;
+      this.currentTitle = remembered.title;
+      this.fromFavorites = remembered.fromFavorites;
     } else {
       this.restoreFromStartPath();
     }
@@ -54,6 +56,12 @@ export class MediaBrowserBrowser extends LitElement {
   }
 
   private restoreFromStartPath() {
+    // A start page set in config wins over the one saved in localStorage.
+    const startPage = validStartPage(this.store.config.mediaBrowser?.startPage);
+    if (startPage) {
+      this.navigateToShortcut(startPage);
+      return;
+    }
     const startPath = localStorage.getItem(START_PATH_KEY);
     if (!startPath) {
       this.navigateIds = [ROOT_NAV];
@@ -96,9 +104,7 @@ export class MediaBrowserBrowser extends LitElement {
   }
 
   private saveCurrentState() {
-    currentPath = this.navigateIds;
-    currentPathTitle = this.currentTitle;
-    currentFromFavorites = this.fromFavorites;
+    rememberedPaths.set(this.store.config, { ids: this.navigateIds, title: this.currentTitle, fromFavorites: this.fromFavorites });
   }
 
   private updateIsCurrentPathStart() {
@@ -157,12 +163,17 @@ export class MediaBrowserBrowser extends LitElement {
               </div>
               ${this.renderPlayAllButton()} ${renderShortcutButton(shortcut, () => this.navigateToShortcut(shortcut!), this.isShortcutActive(shortcut))}
               <sonos-icon-button .path=${mdiStar} @click=${this.goToFavorites} title="Favorites"></sonos-icon-button>
-              <sonos-icon-button
-                class=${this.isCurrentPathStart ? 'startpath-active' : ''}
-                .path=${this.isCurrentPathStart ? mdiFolderStar : mdiFolderStarOutline}
-                @click=${this.toggleStartPath}
-                title=${this.isCurrentPathStart ? 'Unset start page' : 'Set as start page'}
-              ></sonos-icon-button>
+              ${
+                // With a start page in config there is nothing to set/unset here.
+                validStartPage(config.startPage)
+                  ? nothing
+                  : html`<sonos-icon-button
+                      class=${this.isCurrentPathStart ? 'startpath-active' : ''}
+                      .path=${this.isCurrentPathStart ? mdiFolderStar : mdiFolderStarOutline}
+                      @click=${this.toggleStartPath}
+                      title=${this.isCurrentPathStart ? 'Unset start page' : 'Set as start page'}
+                    ></sonos-icon-button>`
+              }
               ${renderLayoutMenu(this.layout, this.handleLayoutChange)}
             </div>`
       }
