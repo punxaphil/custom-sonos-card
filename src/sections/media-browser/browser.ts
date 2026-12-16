@@ -20,9 +20,9 @@ interface NavigateId {
   title?: string;
 }
 
-let currentPath: NavigateId[] | null = null;
-let currentPathTitle = '';
-let currentFromFavorites = false;
+// Remembered navigation per card (keyed by its config object), so cards
+// with different start pages do not open each other's folders.
+const rememberedPaths = new WeakMap<object, { ids: NavigateId[]; title: string; fromFavorites: boolean }>();
 
 const ROOT_NAV: NavigateId = { media_content_id: undefined, media_content_type: undefined };
 const START_PATH_KEY = 'sonos-card-media-browser-start';
@@ -44,10 +44,11 @@ export class MediaBrowserBrowser extends LitElement {
     super.connectedCallback();
     if (this.initialFavorite) {
       this.navigateToFavorite(this.initialFavorite);
-    } else if (currentPath) {
-      this.navigateIds = currentPath;
-      this.currentTitle = currentPathTitle;
-      this.fromFavorites = currentFromFavorites;
+    } else if (rememberedPaths.has(this.store.config)) {
+      const remembered = rememberedPaths.get(this.store.config)!;
+      this.navigateIds = remembered.ids;
+      this.currentTitle = remembered.title;
+      this.fromFavorites = remembered.fromFavorites;
     } else {
       this.restoreFromStartPath();
     }
@@ -103,9 +104,7 @@ export class MediaBrowserBrowser extends LitElement {
   }
 
   private saveCurrentState() {
-    currentPath = this.navigateIds;
-    currentPathTitle = this.currentTitle;
-    currentFromFavorites = this.fromFavorites;
+    rememberedPaths.set(this.store.config, { ids: this.navigateIds, title: this.currentTitle, fromFavorites: this.fromFavorites });
   }
 
   private updateIsCurrentPathStart() {

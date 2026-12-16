@@ -18,7 +18,9 @@ const START_PATH_KEY = 'sonos-card-media-browser-start';
 const LAYOUT_KEY = 'sonos-card-media-browser-layout';
 const FAVORITES_VIEW = 'favorites';
 
-let currentView: ViewType | null = null;
+// Remembered view per card (keyed by its config object), so cards with
+// different start pages do not affect each other.
+const rememberedViews = new WeakMap<object, ViewType>();
 
 export class MediaBrowser extends LitElement {
   @property({ attribute: false }) store!: Store;
@@ -57,8 +59,9 @@ export class MediaBrowser extends LitElement {
       this.updateIsCurrentPathStart();
       return;
     }
-    if (currentView !== null) {
-      this.view = currentView;
+    const rememberedView = rememberedViews.get(this.store.config);
+    if (rememberedView) {
+      this.view = rememberedView;
       this.updateIsCurrentPathStart();
       return;
     }
@@ -97,13 +100,13 @@ export class MediaBrowser extends LitElement {
 
   private goToFavorites = () => {
     this.view = 'favorites';
-    currentView = 'favorites';
+    rememberedViews.set(this.store.config, 'favorites');
     this.updateIsCurrentPathStart();
   };
 
   private goToBrowser = () => {
     this.view = 'browser';
-    currentView = 'browser';
+    rememberedViews.set(this.store.config, 'browser');
     this.updateIsCurrentPathStart();
   };
 
@@ -113,14 +116,14 @@ export class MediaBrowser extends LitElement {
       return;
     }
     this.view = 'browser';
-    currentView = 'browser';
+    rememberedViews.set(this.store.config, 'browser');
     void this.updateComplete.then(() => this.browserComponent?.navigateToShortcut(shortcut));
   };
 
   private onFavoriteBrowse = (event: CustomEvent) => {
     this.pendingFavorite = event.detail;
     this.view = 'browser';
-    currentView = 'browser';
+    rememberedViews.set(this.store.config, 'browser');
     void this.updateComplete.then(() => this.browserComponent?.navigateToFavorite(event.detail));
   };
 
