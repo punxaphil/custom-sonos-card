@@ -10,11 +10,11 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function renderFavorites() {
+async function renderFavorites(config: unknown = {}) {
   const playMedia = vi.fn(async () => undefined);
   const el = document.createElement('sonos-favorites') as LitElement & { store: unknown };
   el.store = {
-    config: {},
+    config,
     activePlayer: { id: 'media_player.kok' },
     mediaBrowseService: {
       getFavorites: async () => [
@@ -31,8 +31,21 @@ async function renderFavorites() {
   return { el, playMedia };
 }
 
-it('opens expandable favorites in the browser instead of playing', async () => {
+it('plays expandable favorites directly on tap by default', async () => {
   const { el, playMedia } = await renderFavorites();
+  const browsed: unknown[] = [];
+  el.addEventListener('favorite-browse', (e) => browsed.push((e as CustomEvent).detail));
+  const icons = el.shadowRoot!.querySelector('sonos-favorites-icons') as LitElement;
+  icons.dispatchEvent(
+    new CustomEvent('item-selected', { detail: { title: 'My Playlist', media_content_id: 'pl1', media_content_type: 'playlist', can_expand: true } }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(browsed).toHaveLength(0);
+  expect(playMedia).toHaveBeenCalledOnce();
+});
+
+it('opens expandable favorites in the browser when expandOnTap is true', async () => {
+  const { el, playMedia } = await renderFavorites({ mediaBrowser: { favorites: { expandOnTap: true } } });
   const browsed: unknown[] = [];
   el.addEventListener('favorite-browse', (e) => browsed.push((e as CustomEvent).detail));
   const icons = el.shadowRoot!.querySelector('sonos-favorites-icons') as LitElement;

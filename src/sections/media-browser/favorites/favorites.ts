@@ -72,7 +72,8 @@ export class Favorites extends LitElement {
   private onFavoriteSelected = async (event: CustomEvent) => {
     const mediaItem = event.detail as MediaPlayerItem;
     event.stopPropagation();
-    if (mediaItem.can_expand && mediaItem.media_content_id) {
+    const expandOnTap = this.store.config.mediaBrowser?.favorites?.expandOnTap ?? false;
+    if (expandOnTap && mediaItem.can_expand && mediaItem.media_content_id) {
       this.dispatchEvent(customEvent('favorite-browse', mediaItem));
       return;
     }

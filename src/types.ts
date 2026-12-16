@@ -150,6 +150,7 @@ export interface FavoritesConfig {
   customThumbnails?: CustomFavoriteThumbnails;
   customThumbnailsIfMissing?: CustomFavoriteThumbnails;
   exclude?: string[];
+  expandOnTap?: boolean;
   hideTitleForThumbnailIcons?: boolean;
   iconBorder?: string;
   iconMarginPercentage?: number;
