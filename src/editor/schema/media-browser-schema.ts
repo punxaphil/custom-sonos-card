@@ -130,6 +130,11 @@ export const FAVORITES_SUB_SCHEMA = [
     valueMin: 1,
   },
   {
+    name: 'expandOnTap',
+    selector: { boolean: {} },
+    help: 'Open expandable favorites (playlist/album/artist) in the media browser on tap instead of playing them directly',
+  },
+  {
     name: 'sortByType',
     selector: { boolean: {} },
   },
