@@ -95,6 +95,11 @@ export const FAVORITES_SUB_SCHEMA = [
     type: 'string',
   },
   {
+    name: 'expandOnTap',
+    selector: { boolean: {} },
+    help: 'Open expandable favorites (playlist/album/artist) in the media browser on tap instead of playing them directly',
+  },
+  {
     name: 'hideTitleForThumbnailIcons',
     selector: { boolean: {} },
   },
@@ -128,11 +133,6 @@ export const FAVORITES_SUB_SCHEMA = [
     name: 'numberToShow',
     type: 'integer',
     valueMin: 1,
-  },
-  {
-    name: 'expandOnTap',
-    selector: { boolean: {} },
-    help: 'Open expandable favorites (playlist/album/artist) in the media browser on tap instead of playing them directly',
   },
   {
     name: 'sortByType',
