@@ -12,6 +12,7 @@ import { mediaBrowserStyles } from './styles';
 import { renderLayoutMenu } from './layout-menu';
 import { renderShortcutButton } from './utils';
 import { LayoutType, ViewType } from './media-browser.types';
+import { validStartPage } from '../../utils/media-browse-utils';
 
 const START_PATH_KEY = 'sonos-card-media-browser-start';
 const LAYOUT_KEY = 'sonos-card-media-browser-layout';
@@ -58,6 +59,12 @@ export class MediaBrowser extends LitElement {
     }
     if (currentView !== null) {
       this.view = currentView;
+      this.updateIsCurrentPathStart();
+      return;
+    }
+    // A start page set in config wins over the one saved in localStorage.
+    if (validStartPage(this.store.config.mediaBrowser?.startPage)) {
+      this.view = 'browser';
       this.updateIsCurrentPathStart();
       return;
     }
@@ -149,13 +156,17 @@ export class MediaBrowser extends LitElement {
               ${
                 onlyFavorites
                   ? ''
-                  : html`<sonos-icon-button .path=${mdiPlayBoxMultiple} @click=${this.goToBrowser} title="Browse Media"></sonos-icon-button>
-                      <sonos-icon-button
-                        class=${this.isCurrentPathStart ? 'startpath-active' : ''}
-                        .path=${this.isCurrentPathStart ? mdiFolderStar : mdiFolderStarOutline}
-                        @click=${this.toggleStartPath}
-                        title=${this.isCurrentPathStart ? 'Unset start page' : 'Set as start page'}
-                      ></sonos-icon-button>`
+                  : html`<sonos-icon-button .path=${mdiPlayBoxMultiple} @click=${this.goToBrowser} title="Browse Media"></sonos-icon-button> ${
+                        // With a start page in config there is nothing to set/unset here.
+                        validStartPage(config.startPage)
+                          ? ''
+                          : html`<sonos-icon-button
+                              class=${this.isCurrentPathStart ? 'startpath-active' : ''}
+                              .path=${this.isCurrentPathStart ? mdiFolderStar : mdiFolderStarOutline}
+                              @click=${this.toggleStartPath}
+                              title=${this.isCurrentPathStart ? 'Unset start page' : 'Set as start page'}
+                            ></sonos-icon-button>`
+                      }`
               }
               ${renderLayoutMenu(this.layout, this.handleMenuAction)}
             </div>`

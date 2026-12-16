@@ -1,4 +1,4 @@
-import { CardConfig, CustomFavorite, CustomFavorites, CustomFavoriteThumbnails, MediaPlayerItem } from '../types';
+import { CardConfig, CustomFavorite, CustomFavorites, CustomFavoriteThumbnails, MediaBrowserShortcut, MediaPlayerItem } from '../types';
 import { providerLabel } from '../sections/search/search-utils';
 
 export function findMatchingCustomFavorite(
@@ -160,12 +160,18 @@ export function browseItemDisplay(
 ): BrowseItemDisplay {
   let title = item.title;
   let subtitle: string | undefined;
-  // Only tracks carry "Artist - Title"; playlists/albums keep their full
-  // title ("Road Trip - Summer" is not an artist). HA's browse_media
-  // response has no artist field at all, so this parsing is the only
-  // artist source in browse/favorites (search gets artists from MA).
-  const isTrack = item.media_class === 'track' || item.media_content_type === 'track' || item.media_content_type?.endsWith('://track');
-  if (options.twoLineItems && isTrack) {
+  // Only tracks and albums carry "Artist - Title"; playlists/artists keep
+  // their full title ("Road Trip - Summer" is not an artist). HA's
+  // browse_media response has no artist field at all, so this parsing is
+  // the only artist source in browse/favorites (search gets artists from MA).
+  const isTrackOrAlbum =
+    item.media_class === 'track' ||
+    item.media_class === 'album' ||
+    item.media_content_type === 'track' ||
+    item.media_content_type === 'album' ||
+    item.media_content_type?.endsWith('://track') ||
+    item.media_content_type?.endsWith('://album');
+  if (options.twoLineItems && isTrackOrAlbum) {
     const separatorIndex = title.indexOf(' - ');
     if (separatorIndex > 0) {
       subtitle = title.slice(0, separatorIndex).trim() || undefined;
@@ -183,4 +189,14 @@ export function browseItemDisplay(
     }
   }
   return { title, subtitle, provider };
+}
+
+/**
+ * The configured media browser start page, if usable. Same shape as the
+ * shortcut config; media_content_id and media_content_type are required,
+ * name is shown as the header title. When set, it wins over the start
+ * page saved in localStorage via the "Set as start page" button.
+ */
+export function validStartPage(startPage: MediaBrowserShortcut | undefined): MediaBrowserShortcut | undefined {
+  return startPage?.media_content_id && startPage?.media_content_type ? startPage : undefined;
 }

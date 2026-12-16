@@ -183,6 +183,7 @@ export interface MediaBrowserConfig {
   shortcut?: MediaBrowserShortcut;
   showOnlyItems?: string[];
   showProvider?: boolean;
+  startPage?: MediaBrowserShortcut;
   twoLineItems?: boolean;
 }
 

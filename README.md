@@ -362,8 +362,12 @@ mediaBrowser:
     - AI Generated Images
   itemsPerRow: 1 # default is 4. Use this to show items as list. Applies to both favorites and media browser.
   onlyFavorites: true # default is false. Hides the media browser button, showing only favorites.
-  twoLineItems: true # default is false. Shows browse and favorites items in two lines (title and artist, parsed from "Artist - Title" track titles) with larger thumbnails, like search.twoLineItems. Home Assistant browse data has no artist field, so tracks without the artist in the title show no artist line.
+  twoLineItems: true # default is false. Shows browse and favorites items in two lines (title and artist, parsed from "Artist - Title" track and album titles) with larger thumbnails, like search.twoLineItems. Home Assistant browse data has no artist field, so items without the artist in the title show no artist line. Playlist and artist titles are never split.
   showProvider: true # default is false. Shows which music provider each browse and favorites item comes from, when the item id carries it (e.g. spotify://). Library items have no provider to show.
+  startPage: # Optional start page: the folder the media browser opens on, in the same form as shortcut below. When set, it wins over the start page saved with the "Set as start page" button in the UI (that button is then hidden). media_content_id and media_content_type are required.
+    media_content_id: 'spotify://8fb1de564ba7e4c8c4561860574c83b9' # Required: The content ID of the folder
+    media_content_type: 'spotify://library' # Required: The content type
+    name: 'My Spotify' # Shown as the header title
   shortcut: # Optional shortcut button for quick access to a specific folder in the media browser. media_content_id, media_content_type, and name are required.
     media_content_id: 'media-source://spotify/library/made-for-you' # Required: The content ID of the folder
     media_content_type: 'spotify://library' # Required: The content type
@@ -703,6 +707,21 @@ mediaBrowser:
 ```
 
 The shortcut button will appear in the media browser header (both in Favorites and Browse Media views), to the left of the other navigation icons. Clicking it will navigate directly to the specified folder, reducing multiple taps to just one.
+
+## Media Browser Start Page
+
+By default the media browser opens on Favorites, or on the page you saved with the "Set as start page" (folder-star) button in the header. That choice is stored in the browser's local storage, so it is per browser/device. To set the start page in YAML instead — the same on every device — use `mediaBrowser.startPage`, in the same form as the shortcut:
+
+```yaml
+type: custom:sonos-card
+mediaBrowser:
+  startPage:
+    media_content_id: 'spotify://8fb1de564ba7e4c8c4561860574c83b9'
+    media_content_type: 'spotify://library'
+    name: 'My Spotify'
+```
+
+When `startPage` is set in config it wins over any start page saved in the UI, and the "Set as start page" button is hidden. Navigating around during a session still works as usual; the start page only decides where the browser opens.
 
 ## Dynamic volume level slider
 

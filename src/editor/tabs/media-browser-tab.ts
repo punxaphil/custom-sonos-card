@@ -1,6 +1,13 @@
 import { css, html, TemplateResult } from 'lit';
 import { BaseEditor } from '../base-editor';
-import { FAVORITES_SUB_SCHEMA, HIDE_ITEMS_SCHEMA, MEDIA_BROWSER_SCHEMA, SHORTCUT_SUB_SCHEMA, SHOW_ONLY_ITEMS_SCHEMA } from '../schema/media-browser-schema';
+import {
+  FAVORITES_SUB_SCHEMA,
+  HIDE_ITEMS_SCHEMA,
+  MEDIA_BROWSER_SCHEMA,
+  SHORTCUT_SUB_SCHEMA,
+  SHOW_ONLY_ITEMS_SCHEMA,
+  START_PAGE_SUB_SCHEMA,
+} from '../schema/media-browser-schema';
 import { MediaBrowserShortcut } from '../../types';
 
 class MediaBrowserTab extends BaseEditor {
@@ -8,6 +15,7 @@ class MediaBrowserTab extends BaseEditor {
     const mediaBrowserConfig = this.config.mediaBrowser ?? {};
     const favoritesConfig = mediaBrowserConfig.favorites ?? {};
     const shortcutConfig = mediaBrowserConfig.shortcut ?? {};
+    const startPageConfig = mediaBrowserConfig.startPage ?? {};
     const exclude = favoritesConfig.exclude ?? [];
     const topItems = favoritesConfig.topItems ?? [];
     const showOnlyItems = mediaBrowserConfig.showOnlyItems ?? [];
@@ -20,6 +28,7 @@ class MediaBrowserTab extends BaseEditor {
     };
     const favoritesData = { ...favoritesConfig, exclude: exclude.join(', '), topItems: topItems.join(', ') };
     const shortcutData = { ...shortcutConfig };
+    const startPageData = { ...startPageConfig };
 
     const hasShowOnly = showOnlyItems.length > 0;
     const hasHideItems = hideItems.length > 0;
@@ -63,6 +72,15 @@ class MediaBrowserTab extends BaseEditor {
         .changed=${this.shortcutChanged}
       ></sonos-card-editor-form>
 
+      <h3>Start page</h3>
+      <sonos-card-editor-form
+        .schema=${START_PAGE_SUB_SCHEMA}
+        .config=${this.config}
+        .hass=${this.hass}
+        .data=${startPageData}
+        .changed=${this.startPageChanged}
+      ></sonos-card-editor-form>
+
       <h3>Favorites</h3>
       <sonos-card-editor-form
         .schema=${FAVORITES_SUB_SCHEMA}
@@ -99,13 +117,17 @@ class MediaBrowserTab extends BaseEditor {
     this.configChanged();
   };
 
-  private shortcutChanged = (ev: CustomEvent) => {
+  private shortcutChanged = (ev: CustomEvent) => this.folderChanged('shortcut', ev);
+
+  private startPageChanged = (ev: CustomEvent) => this.folderChanged('startPage', ev);
+
+  private folderChanged(key: 'shortcut' | 'startPage', ev: CustomEvent) {
     const changed = ev.detail.value;
     const mediaBrowser = this.config.mediaBrowser ?? {};
     // Remove empty values to clean up config
-    const shortcut = Object.fromEntries(
+    const folder = Object.fromEntries(
       Object.entries({
-        ...(mediaBrowser.shortcut ?? {}),
+        ...(mediaBrowser[key] ?? {}),
         ...changed,
       }).filter(([, v]) => v !== '' && v !== undefined),
     );
@@ -113,11 +135,11 @@ class MediaBrowserTab extends BaseEditor {
       ...this.config,
       mediaBrowser: {
         ...mediaBrowser,
-        shortcut: Object.keys(shortcut).length > 0 ? (shortcut as unknown as MediaBrowserShortcut) : undefined,
+        [key]: Object.keys(folder).length > 0 ? (folder as unknown as MediaBrowserShortcut) : undefined,
       },
     };
     this.configChanged();
-  };
+  }
 
   private favoritesChanged = (ev: CustomEvent) => {
     const changed = ev.detail.value;

@@ -12,6 +12,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { mediaBrowserStyles } from './styles';
 import { renderLayoutMenu } from './layout-menu';
 import { playAll, renderShortcutButton } from './utils';
+import { validStartPage } from '../../utils/media-browse-utils';
 
 interface NavigateId {
   media_content_id?: string;
@@ -54,6 +55,12 @@ export class MediaBrowserBrowser extends LitElement {
   }
 
   private restoreFromStartPath() {
+    // A start page set in config wins over the one saved in localStorage.
+    const startPage = validStartPage(this.store.config.mediaBrowser?.startPage);
+    if (startPage) {
+      this.navigateToShortcut(startPage);
+      return;
+    }
     const startPath = localStorage.getItem(START_PATH_KEY);
     if (!startPath) {
       this.navigateIds = [ROOT_NAV];
@@ -157,12 +164,17 @@ export class MediaBrowserBrowser extends LitElement {
               </div>
               ${this.renderPlayAllButton()} ${renderShortcutButton(shortcut, () => this.navigateToShortcut(shortcut!), this.isShortcutActive(shortcut))}
               <sonos-icon-button .path=${mdiStar} @click=${this.goToFavorites} title="Favorites"></sonos-icon-button>
-              <sonos-icon-button
-                class=${this.isCurrentPathStart ? 'startpath-active' : ''}
-                .path=${this.isCurrentPathStart ? mdiFolderStar : mdiFolderStarOutline}
-                @click=${this.toggleStartPath}
-                title=${this.isCurrentPathStart ? 'Unset start page' : 'Set as start page'}
-              ></sonos-icon-button>
+              ${
+                // With a start page in config there is nothing to set/unset here.
+                validStartPage(config.startPage)
+                  ? nothing
+                  : html`<sonos-icon-button
+                      class=${this.isCurrentPathStart ? 'startpath-active' : ''}
+                      .path=${this.isCurrentPathStart ? mdiFolderStar : mdiFolderStarOutline}
+                      @click=${this.toggleStartPath}
+                      title=${this.isCurrentPathStart ? 'Unset start page' : 'Set as start page'}
+                    ></sonos-icon-button>`
+              }
               ${renderLayoutMenu(this.layout, this.handleLayoutChange)}
             </div>`
       }
