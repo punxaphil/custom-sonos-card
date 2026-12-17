@@ -203,3 +203,84 @@ it('opening a favorite navigates once, not twice (#923)', async () => {
     MediaBrowserBrowser.prototype.navigateToFavorite = original;
   }
 });
+
+function maStore(config: unknown, state: { massQueueLoaded: boolean }) {
+  const store = mockStore(config);
+  store.hass = {
+    localize: () => '',
+    callService: async () => ({}),
+    callWS: async (msg: { type: string }) => {
+      if (msg.type === 'config_entries/get') {
+        return [
+          { domain: 'music_assistant', state: 'loaded', entry_id: 'ma-entry' },
+          ...(state.massQueueLoaded ? [{ domain: 'mass_queue', state: 'loaded', entry_id: 'mq-entry' }] : []),
+        ];
+      }
+      return { response: { items: [{ uri: 'library://playlist/1' }] } };
+    },
+  } as never;
+  return store;
+}
+
+it('retries mass_queue discovery when the cached entry id is empty', async () => {
+  const config = { entityPlatform: 'music_assistant' };
+  const state = { massQueueLoaded: false };
+  const first = document.createElement('sonos-media-browser-browser') as MediaBrowserBrowser;
+  first.store = maStore(config, state) as never;
+  document.body.append(first);
+  await tick(first);
+  await tick(first);
+  expect((first as unknown as { massQueueConfigEntryId: string }).massQueueConfigEntryId).toBe('');
+  first.remove();
+
+  // mass_queue loads later; the next mount must discover it instead of
+  // trusting the cached empty id forever.
+  state.massQueueLoaded = true;
+  const second = document.createElement('sonos-media-browser-browser') as MediaBrowserBrowser;
+  second.store = maStore(config, state) as never;
+  document.body.append(second);
+  await tick(second);
+  await tick(second);
+  expect((second as unknown as { massQueueConfigEntryId: string }).massQueueConfigEntryId).toBe('mq-entry');
+});
+
+it('a heart toggle survives a remount within the cache TTL', async () => {
+  const config = { entityPlatform: 'music_assistant' };
+  const state = { massQueueLoaded: true };
+  const first = document.createElement('sonos-media-browser-browser') as MediaBrowserBrowser;
+  first.store = maStore(config, state) as never;
+  document.body.append(first);
+  await tick(first);
+  await tick(first);
+  expect((first as unknown as { favoriteUris: Set<string> }).favoriteUris.has('library://playlist/1')).toBe(true);
+
+  // Unfavourite via the header heart.
+  first.navigateToFavorite({ title: 'My Playlist', media_content_id: 'library://playlist/1', media_content_type: 'playlist' } as never);
+  await tick(first);
+  await tick(first);
+  const browse = first.shadowRoot!.querySelector('sonos-ha-media-player-browse')!;
+  browse.dispatchEvent(
+    new CustomEvent('media-browsed', {
+      detail: {
+        ids: first.navigateIds,
+        current: { title: 'My Playlist', media_content_id: 'library://playlist/1', media_content_type: 'playlist', children: [] },
+      },
+    }),
+  );
+  await tick(first);
+  const heart = [...first.shadowRoot!.querySelectorAll('sonos-icon-button')].find((b) => b.getAttribute('title') === 'Remove from favorites') as HTMLElement;
+  heart.click();
+  await tick(first);
+  await tick(first);
+  expect((first as unknown as { favoriteUris: Set<string> }).favoriteUris.has('library://playlist/1')).toBe(false);
+  first.remove();
+
+  // Remount within the TTL: the cached set must reflect the toggle, not
+  // the pre-toggle snapshot (the mock get_library still returns it).
+  const second = document.createElement('sonos-media-browser-browser') as MediaBrowserBrowser;
+  second.store = maStore(config, state) as never;
+  document.body.append(second);
+  await tick(second);
+  await tick(second);
+  expect((second as unknown as { favoriteUris: Set<string> }).favoriteUris.has('library://playlist/1')).toBe(false);
+});

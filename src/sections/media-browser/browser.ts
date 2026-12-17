@@ -88,6 +88,19 @@ export class MediaBrowserBrowser extends LitElement {
       this.massConfigEntryId = cached.massConfigEntryId;
       this.massQueueConfigEntryId = cached.massQueueConfigEntryId;
       this.favoriteUris = cached.favoriteUris;
+      // A missing mass_queue entry is not cached forever: it may simply
+      // not have been loaded on the first visit, so retry discovery
+      // until it appears instead of leaving hearts unavailable.
+      if (!this.massQueueConfigEntryId) {
+        try {
+          this.massQueueConfigEntryId = (await this.musicAssistantService.discoverMassQueueConfigEntryId()) ?? '';
+          if (this.massQueueConfigEntryId) {
+            musicAssistantCache.set(this.store.config, { ...cached, massQueueConfigEntryId: this.massQueueConfigEntryId });
+          }
+        } catch (error) {
+          console.warn('Failed to discover Music Assistant configuration:', error);
+        }
+      }
       if (Date.now() - cached.fetchedAt < FAVORITE_URIS_TTL_MS) {
         return;
       }
@@ -378,6 +391,14 @@ export class MediaBrowserBrowser extends LitElement {
           next.add(uri);
         }
         this.favoriteUris = next;
+        // Keep the cached set in step, or reopening the browser within
+        // the TTL restores the old heart state and can send the wrong
+        // add/remove action. fetchedAt is preserved: the rest of the
+        // set is still as old as it was.
+        const cached = musicAssistantCache.get(this.store.config);
+        if (cached) {
+          musicAssistantCache.set(this.store.config, { ...cached, favoriteUris: next });
+        }
       }
     } finally {
       const next = new Set(this.favoriteLoadingUris);
