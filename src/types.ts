@@ -407,7 +407,8 @@ export interface MusicAssistantQueueResponse {
       items: number;
       shuffle_enabled: boolean;
       repeat_mode: string;
-      current_index: number;
+      current_index: number | null;
+      queue_items?: MusicAssistantQueueItem[];
       elapsed_time: number;
       current_item: MusicAssistantQueueItem | null;
       next_item: MusicAssistantQueueItem | null;

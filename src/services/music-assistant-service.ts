@@ -4,6 +4,7 @@ import {
   MASS_QUEUE_NOT_INSTALLED,
   MassQueueItem,
   MassQueueResponse,
+  MusicAssistantQueueItem,
   MediaPlayerItem,
   MusicAssistantQueueResponse,
   TemplateResult,
@@ -326,6 +327,78 @@ export class MusicAssistantService {
   }
 
   async getQueue(mediaPlayer: MediaPlayer): Promise<MediaPlayerItem[]> {
+    try {
+      return await this.getQueueNative(mediaPlayer);
+    } catch (firstError) {
+      // A transient failure or the queue changing between pages must not
+      // drop straight to the mass_queue fallback: its cache caps at 500
+      // items, so the queue would briefly show 500 and then jump to the
+      // full count on the next refresh. Retry the native read once and
+      // only fall back when it fails again (older HA/MA, or a player not
+      // playing from a Music Assistant queue); the fallback also carries
+      // the install message when the integration is missing.
+      console.warn('Native Music Assistant queue read failed, retrying once', firstError);
+      try {
+        return await this.getQueueNative(mediaPlayer);
+      } catch (e) {
+        console.warn('Native Music Assistant queue read failed, falling back to mass_queue', e);
+        return this.getQueueMassQueue(mediaPlayer);
+      }
+    }
+  }
+
+  /**
+   * Read the whole queue through HA's built-in music_assistant.get_queue,
+   * paging with limit/offset. mass_queue caps its cache at the first 500
+   * items, so queues longer than that were truncated (and queue search
+   * could not reach the rest); the native action has no such cap.
+   */
+  private async getQueueNative(mediaPlayer: MediaPlayer): Promise<MediaPlayerItem[]> {
+    // One page covers most queues in a single atomic read; longer queues
+    // page, and the caller only ever sees the complete result.
+    const pageSize = 1000;
+    const items: MediaPlayerItem[] = [];
+    let queueId: string | undefined;
+    for (let offset = 0; ; offset += pageSize) {
+      const ret = await this.hass.callWS<MusicAssistantQueueResponse>({
+        type: 'call_service',
+        domain: 'music_assistant',
+        service: 'get_queue',
+        service_data: { limit: pageSize, offset },
+        target: { entity_id: mediaPlayer.id },
+        return_response: true,
+      });
+      const queue = ret.response?.[mediaPlayer.id];
+      if (!queue || !Array.isArray(queue.queue_items)) {
+        throw new Error('No queue_items in music_assistant.get_queue response');
+      }
+      // Each request resolves the player's current active queue; if it
+      // changed between pages, abort rather than mixing two queues.
+      if (queueId === undefined) {
+        queueId = queue.queue_id;
+      } else if (queue.queue_id !== queueId) {
+        throw new Error('Music Assistant queue changed while paging');
+      }
+      items.push(...queue.queue_items.map((item) => this.mapNativeQueueItem(item)));
+      if (queue.queue_items.length < pageSize || items.length >= queue.items) {
+        return items;
+      }
+    }
+  }
+
+  private mapNativeQueueItem(item: MusicAssistantQueueItem): MediaPlayerItem {
+    const mediaItem = item.media_item;
+    return {
+      // Queue item name is already "Artist - Title" for tracks.
+      title: item.name || mediaItem?.name || '',
+      media_content_id: mediaItem?.uri,
+      media_content_type: mediaItem?.media_type || 'track',
+      thumbnail: mediaItem?.image || mediaItem?.album?.image || undefined,
+      queueItemId: item.queue_item_id,
+    };
+  }
+
+  private async getQueueMassQueue(mediaPlayer: MediaPlayer): Promise<MediaPlayerItem[]> {
     try {
       const ret = await this.hass.callWS<MassQueueResponse>({
         type: 'call_service',
