@@ -369,8 +369,25 @@ class MediaRow extends LitElement {
           padding-block: 0;
         }
 
+        /* Hover spans the whole row frame, like the current-row
+           highlight. The list button's own hover ripple only covers
+           the button, so it stopped before the row controls; turn
+           that layer off and let the frame carry the hover. */
+        .row-frame:hover {
+          background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+        }
+
+        ha-list-item-button {
+          --ha-ripple-hover-opacity: 0;
+          --md-ripple-hover-opacity: 0;
+        }
+
         .current {
           background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+        }
+
+        .row-frame.current:hover {
+          background: color-mix(in srgb, var(--primary-color) 16%, transparent);
         }
 
         .dragging {

@@ -510,6 +510,30 @@ export class QueueList extends LitElement {
       overflow-y: auto;
       overflow-x: hidden;
     }
+    /* Neither scroller inherits HA's scrollbar styling (it does not
+       cross into this shadow root), so on macOS both fall back to
+       overlay scrollbars that stay invisible even while scrolling.
+       Style them the way HA styles its own scrollers: defining the
+       webkit scrollbar forces a classic, always-visible bar. */
+    .list,
+    sonos-lit-virtualizer {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb-color, rgba(127, 127, 127, 0.5)) transparent;
+    }
+    .list::-webkit-scrollbar,
+    sonos-lit-virtualizer::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .list::-webkit-scrollbar-track,
+    sonos-lit-virtualizer::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .list::-webkit-scrollbar-thumb,
+    sonos-lit-virtualizer::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb-color, rgba(127, 127, 127, 0.5));
+      border-radius: 4px;
+    }
     /* The virtualizer positions rows absolutely without a width, so
        without this they shrink to their content: the controls sit
        right after the title instead of at the right edge, and long

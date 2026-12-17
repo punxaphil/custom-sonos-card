@@ -98,6 +98,11 @@ it('keeps virtualized rows full width with the virtualizer as the only scroller'
   expect(virtualizerRule).toContain('width: 100%');
   expect(virtualizerRule).toContain('overflow-y: auto');
   expect(cssText.match(/\.list\.virtualized\s*\{[^}]*\}/)?.[0] ?? '').toContain('overflow: hidden');
+  // HA's scrollbar styling does not cross into this shadow root, so
+  // both scrollers need their own or macOS overlay scrollbars stay
+  // invisible even while scrolling.
+  expect(cssText).toContain('sonos-lit-virtualizer::-webkit-scrollbar');
+  expect(cssText).toContain('scrollbar-width: thin');
 
   const queue = makeQueue(727);
   document.body.append(queue);
