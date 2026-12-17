@@ -21,6 +21,7 @@ export class SearchBrowseView extends LitElement {
   @state() private browseResults: SearchResultItem[] = [];
   @state() private browseLoading = false;
   @state() private browseError: string | null = null;
+  @state() private browseTruncated = false;
   private browseRequestId = 0;
 
   protected willUpdate(changedProperties: PropertyValues): void {
@@ -89,7 +90,7 @@ export class SearchBrowseView extends LitElement {
             : repeat(this.browseResults, (browseItem) => browseItem.uri, this.renderBrowseItem)
         }
       </ha-list-base>
-      <div class="truncated" ?hidden=${this.browseResults.length < 500}>Showing the first 500 tracks</div>
+      <div class="truncated" ?hidden=${!this.browseTruncated}>Showing the first ${this.browseResults.length} tracks</div>
     `;
   }
 
@@ -113,14 +114,16 @@ export class SearchBrowseView extends LitElement {
     const item = this.item!;
     const cached = this.musicAssistantService.getCachedCollectionItems?.(item.uri, item.mediaType, this.massQueueConfigEntryId);
     this.browseLoading = !cached;
-    this.browseResults = cached ?? [];
+    this.browseResults = cached?.items ?? [];
+    this.browseTruncated = cached?.truncated ?? false;
     this.browseError = null;
     try {
       const results = await (cached
         ? this.musicAssistantService.getCollectionItems(item.uri, item.mediaType, this.massQueueConfigEntryId, true)
         : this.musicAssistantService.getCollectionItems(item.uri, item.mediaType, this.massQueueConfigEntryId));
       if (requestId === this.browseRequestId) {
-        this.browseResults = results;
+        this.browseResults = results.items;
+        this.browseTruncated = results.truncated;
       }
     } catch (e) {
       console.error('Failed to browse collection:', e);

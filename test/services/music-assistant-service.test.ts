@@ -88,7 +88,8 @@ describe('Music Assistant podcasts', () => {
       },
     });
 
-    const episodes = await service.getCollectionItems(PODCAST_URI, 'podcast', 'queue-entry');
+    const { items: episodes, truncated } = await service.getCollectionItems(PODCAST_URI, 'podcast', 'queue-entry');
+    expect(truncated).toBe(false);
     expect(episodes).toEqual([
       {
         title: 'Episode 34',
@@ -126,9 +127,10 @@ describe('Music Assistant podcasts', () => {
     callWS.mockResolvedValue({
       response: { tracks: [{ media_title: 'Song', media_artist: 'Artist', media_album_name: 'Album', media_content_id: 'library://track/1' }] },
     });
-    expect(await service.getCollectionItems('library://album/1', 'album', 'queue-entry')).toEqual([
-      { title: 'Artist - Song', subtitle: 'Album', uri: 'library://track/1', mediaType: 'track', imageUrl: undefined, favorite: undefined },
-    ]);
+    expect(await service.getCollectionItems('library://album/1', 'album', 'queue-entry')).toEqual({
+      items: [{ title: 'Artist - Song', subtitle: 'Album', uri: 'library://track/1', mediaType: 'track', imageUrl: undefined, favorite: undefined }],
+      truncated: false,
+    });
     expect(callWS).toHaveBeenCalledWith(expect.objectContaining({ service: 'get_album_tracks' }));
   });
 
@@ -142,6 +144,89 @@ describe('Music Assistant podcasts', () => {
     expect(callWS).toHaveBeenCalledTimes(1);
     await service.getCollectionItems('library://playlist/1', 'playlist', 'queue-entry', true);
     expect(callWS).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetches playlist tracks past the 500 mass_queue cap via send_command offset pages', async () => {
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      media_title: `Song ${index + 1}`,
+      media_artist: 'Artist',
+      media_album_name: 'Album',
+      media_content_id: `spotify--x://track/${index + 1}`,
+      favorite: false,
+    }));
+    const rest = Array.from({ length: 231 }, (_, index) => ({
+      name: `Song ${501 + index}`,
+      uri: `spotify--x://track/${501 + index}`,
+      favorite: null,
+      artists: [{ name: 'Artist' }, { name: 'Guest' }],
+      album: { name: 'Album', metadata: { images: [{ path: 'https://example.com/a.jpg', remotely_accessible: true }] } },
+      metadata: { images: [] },
+    }));
+    callWS.mockImplementation(async (request) => (request.service === 'send_command' ? { response: { response: rest } } : { response: { tracks: firstPage } }));
+
+    const result = await service.getCollectionItems('spotify--x://playlist/abc', 'playlist', 'queue-entry');
+
+    expect(result.truncated).toBe(false);
+    expect(result.items).toHaveLength(731);
+    expect(result.items[500]).toEqual({
+      title: 'Artist, Guest - Song 501',
+      subtitle: 'Album',
+      uri: 'spotify--x://track/501',
+      mediaType: 'track',
+      imageUrl: 'https://example.com/a.jpg',
+      favorite: false,
+      displayProvider: 'spotify--x',
+    });
+    expect(result.items[730].title).toBe('Artist, Guest - Song 731');
+    expect(callWS).toHaveBeenLastCalledWith({
+      type: 'call_service',
+      domain: 'mass_queue',
+      service: 'send_command',
+      service_data: {
+        command: 'music/playlists/playlist_tracks',
+        data: { item_id: 'abc', provider_instance_id_or_domain: 'spotify--x', limit: 500, offset: 500 },
+        config_entry_id: 'queue-entry',
+      },
+      return_response: true,
+    });
+  });
+
+  it('keeps the first 500 and reports truncation when the server ignores offset', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      media_title: `Song ${index + 1}`,
+      media_content_id: `library://track/${index + 1}`,
+    }));
+    callWS.mockImplementation(async (request) =>
+      request.service === 'send_command'
+        ? { response: { response: [{ name: 'Song 1', uri: 'library://track/1', artists: [] }] } }
+        : { response: { tracks: firstPage } },
+    );
+
+    const result = await service.getCollectionItems('library://playlist/9', 'playlist', 'queue-entry');
+
+    expect(result.items).toHaveLength(500);
+    expect(result.truncated).toBe(true);
+  });
+
+  it('keeps the first 500 and reports truncation when fetching the rest fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      media_title: `Song ${index + 1}`,
+      media_content_id: `spotify--x://track/${index + 1}`,
+    }));
+    callWS.mockImplementation(async (request) => {
+      if (request.service === 'send_command') {
+        throw new Error('Invalid command');
+      }
+      return { response: { tracks: firstPage } };
+    });
+
+    const result = await service.getCollectionItems('spotify--x://album/abc', 'album', 'queue-entry');
+
+    expect(result.items).toHaveLength(500);
+    expect(result.truncated).toBe(true);
+    expect(callWS.mock.calls[callWS.mock.calls.length - 1][0].service_data.command).toBe('music/albums/album_tracks');
   });
 
   it.each([PODCAST_URI, EPISODE_URI])('plays %s through the existing Music Assistant playback action', async (uri) => {

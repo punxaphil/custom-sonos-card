@@ -9,6 +9,7 @@ import {
   TemplateResult,
 } from '../types';
 import {
+  MusicAssistantCollectionResult,
   MusicAssistantMediaType,
   MusicAssistantSearchResponse,
   MusicAssistantSearchResult,
@@ -25,7 +26,7 @@ const LIBRARY_URI_PREFIX = 'library://';
 
 export class MusicAssistantService {
   private readonly hass: HomeAssistant;
-  private readonly collectionCache = new Map<string, SearchResultItem[]>();
+  private readonly collectionCache = new Map<string, MusicAssistantCollectionResult>();
 
   constructor(hass: HomeAssistant) {
     this.hass = hass;
@@ -401,29 +402,34 @@ export class MusicAssistantService {
     this.collectionCache?.clear();
   }
 
-  getCachedCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): SearchResultItem[] | undefined {
+  getCachedCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): MusicAssistantCollectionResult | undefined {
     return this.collectionCache?.get(`${massQueueConfigEntryId}|${mediaType}|${uri}`);
   }
 
-  async getCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string, refresh = false): Promise<SearchResultItem[]> {
+  async getCollectionItems(
+    uri: string,
+    mediaType: MusicAssistantMediaType,
+    massQueueConfigEntryId: string,
+    refresh = false,
+  ): Promise<MusicAssistantCollectionResult> {
     const cacheKey = `${massQueueConfigEntryId}|${mediaType}|${uri}`;
     const cached = mediaType === 'podcast' ? undefined : this.collectionCache?.get(cacheKey);
     if (cached && !refresh) {
       return cached;
     }
     const identity = mediaType === 'artist' ? getMusicAssistantItemIdentity(uri, mediaType) : undefined;
-    let items: SearchResultItem[] | undefined;
+    let result: MusicAssistantCollectionResult | undefined;
     if (identity && (identity.provider === 'spotify' || identity.provider.startsWith('spotify--'))) {
       const tracks = await getSpotifyArtistTracks((data) => this.sendMassCommand(massQueueConfigEntryId, SPOTIFY_ARTIST_TRACKS_COMMAND, data, true), identity);
       if (tracks) {
-        items = this.transformResults({ tracks }, 'track');
+        result = { items: this.transformResults({ tracks }, 'track'), truncated: false };
       }
     }
-    items ??= await getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
+    result ??= await getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
     if (mediaType !== 'podcast') {
-      this.collectionCache?.set(cacheKey, items);
+      this.collectionCache?.set(cacheKey, result);
     }
-    return items;
+    return result;
   }
 
   private async findRelatedEntityId(mediaPlayer: MediaPlayer, entityType: string, namePart: string): Promise<string | undefined> {
