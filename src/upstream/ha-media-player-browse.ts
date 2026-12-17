@@ -435,7 +435,7 @@ export class HaMediaPlayerBrowse extends LitElement {
                       <ha-alert alert-type="error"> ${this._renderError(this._error)} </ha-alert>
                     </div>
                   `
-                : isManualMediaSourceContentId(currentItem.media_content_id)
+                : isManualMediaSourceContentId(currentItem.media_content_id ?? '')
                   ? html`<ha-browse-media-manual
                       .item=${{
                         media_content_id: this.defaultId || '',
@@ -446,7 +446,7 @@ export class HaMediaPlayerBrowse extends LitElement {
                       .contentIdHelper=${this.contentIdHelper}
                       @manual-media-picked=${this._manualPicked}
                     ></ha-browse-media-manual>`
-                  : isTTSMediaSource(currentItem.media_content_id)
+                  : isTTSMediaSource(currentItem.media_content_id ?? '')
                     ? html`
                         <ha-browse-media-tts
                           .item=${currentItem}
