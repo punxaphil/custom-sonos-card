@@ -9,6 +9,8 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 } as never;
+// jsdom has no Element.scrollTo; the upstream browse component calls it.
+Element.prototype.scrollTo ??= () => undefined;
 
 if (!customElements.get('sonos-media-browser-browser')) {
   customElements.define('sonos-media-browser-browser', MediaBrowserBrowser);
@@ -25,7 +27,7 @@ afterEach(() => {
 function mockStore(config: unknown = {}) {
   return {
     config,
-    hass: { callWS: () => new Promise(() => undefined) },
+    hass: { callWS: () => new Promise(() => undefined), localize: () => '' },
     activePlayer: { id: 'media_player.kok', name: 'Kök', members: [{ id: 'media_player.kok', name: 'Kök' }] },
     predefinedGroups: [],
   };
@@ -37,11 +39,21 @@ async function tick(el: LitElement) {
   await el.updateComplete;
 }
 
-it('roots the favorite path so back navigation reaches the browser root', async () => {
+async function openFavorite(el: MediaBrowser, item = { title: 'My Playlist', media_content_id: 'pl1', media_content_type: 'playlist' }) {
+  const favorites = el.shadowRoot!.querySelector('sonos-favorites')!;
+  favorites.dispatchEvent(new CustomEvent('favorite-browse', { detail: item }));
+  await tick(el);
+  return el.shadowRoot!.querySelector('sonos-media-browser-browser') as MediaBrowserBrowser;
+}
+
+it('back from a favorite opened via Favorites returns to Favorites, not the browser tree', async () => {
   const el = document.createElement('sonos-media-browser-browser') as MediaBrowserBrowser;
   el.store = mockStore() as never;
   document.body.append(el);
   await tick(el);
+
+  let wentToFavorites = false;
+  el.addEventListener('go-to-favorites', () => (wentToFavorites = true));
 
   el.navigateToFavorite({ title: 'My Playlist', media_content_id: 'pl1', media_content_type: 'playlist' } as never);
   expect(el.navigateIds).toHaveLength(2);
@@ -61,10 +73,14 @@ it('roots the favorite path so back navigation reaches the browser root', async 
   const back = () => (el.shadowRoot!.querySelector('.header sonos-icon-button') as HTMLElement).click();
   back();
   await tick(el);
+  // Still inside the favorite; back pops one level.
   expect(el.navigateIds.map((id) => id.media_content_id)).toEqual([undefined, 'pl1']);
+  expect(wentToFavorites).toBe(false);
   back();
   await tick(el);
-  // Root of the main browser, not stuck inside the favorite.
+  // Origin-aware: back at the favorite goes to Favorites, and the
+  // remembered browser path is reset so Browse Media opens the root.
+  expect(wentToFavorites).toBe(true);
   expect(el.navigateIds).toHaveLength(1);
   expect(el.navigateIds[0].media_content_id).toBeUndefined();
 });
@@ -76,17 +92,11 @@ it('header entry after a favorite visit shows the main browser, not the album', 
   document.body.append(el);
   await tick(el);
 
-  const favorites = el.shadowRoot!.querySelector('sonos-favorites')!;
-  favorites.dispatchEvent(new CustomEvent('favorite-browse', { detail: { title: 'My Playlist', media_content_id: 'pl1', media_content_type: 'playlist' } }));
-  await tick(el);
-  let browser = el.shadowRoot!.querySelector('sonos-media-browser-browser') as MediaBrowserBrowser;
+  let browser = await openFavorite(el);
   expect(browser.navigateIds.map((id) => id.media_content_id)).toEqual([undefined, 'pl1']);
 
-  // Back out to the root, then to favorites.
+  // Back at the favorite returns straight to Favorites.
   const back = () => (browser.shadowRoot!.querySelector('.header sonos-icon-button') as HTMLElement).click();
-  back();
-  await tick(el);
-  expect(browser.navigateIds).toHaveLength(1);
   back();
   await tick(el);
   expect(el.shadowRoot!.querySelector('sonos-favorites')).not.toBeNull();
@@ -99,4 +109,69 @@ it('header entry after a favorite visit shows the main browser, not the album', 
   browser = el.shadowRoot!.querySelector('sonos-media-browser-browser') as MediaBrowserBrowser;
   expect(browser.navigateIds).toHaveLength(1);
   expect(browser.navigateIds[0].media_content_id).toBeUndefined();
+});
+
+it('favorite, then Favorites star, then Browse Media does not reopen the favorite', async () => {
+  const config = { mediaBrowser: { favorites: { expandOnTap: true } } };
+  const el = document.createElement('sonos-media-browser') as MediaBrowser;
+  el.store = mockStore(config) as never;
+  document.body.append(el);
+  await tick(el);
+
+  let browser = await openFavorite(el);
+  expect(browser.navigateIds.map((id) => id.media_content_id)).toEqual([undefined, 'pl1']);
+
+  // Leave via the Favorites star in the browser header.
+  const star = browser.shadowRoot!.querySelector('sonos-icon-button[title="Favorites"]') as HTMLElement;
+  star.click();
+  await tick(el);
+  expect(el.shadowRoot!.querySelector('sonos-favorites')).not.toBeNull();
+
+  // Browse Media must open the browser's usual path, not the favorite
+  // remembered from the visit.
+  const browseButton = el.shadowRoot!.querySelector('sonos-icon-button[title="Browse Media"]') as HTMLElement;
+  browseButton.click();
+  await tick(el);
+  browser = el.shadowRoot!.querySelector('sonos-media-browser-browser') as MediaBrowserBrowser;
+  expect(browser.navigateIds).toHaveLength(1);
+  expect(browser.navigateIds[0].media_content_id).toBeUndefined();
+});
+
+it('shows the Music Assistant header heart and enables row hearts inside an opened item', async () => {
+  const config = { entityPlatform: 'music_assistant' };
+  const store = mockStore(config);
+  store.hass = {
+    localize: () => '',
+    callWS: async (msg: { type: string }) => {
+      if (msg.type === 'config_entries/get') {
+        return [
+          { domain: 'music_assistant', state: 'loaded', entry_id: 'ma-entry' },
+          { domain: 'mass_queue', state: 'loaded', entry_id: 'mq-entry' },
+        ];
+      }
+      return { response: { items: [{ uri: 'library://playlist/1' }] } };
+    },
+  } as never;
+  const el = document.createElement('sonos-media-browser-browser') as MediaBrowserBrowser;
+  el.store = store as never;
+  document.body.append(el);
+  await tick(el);
+
+  el.navigateToFavorite({ title: 'My Playlist', media_content_id: 'library://playlist/1', media_content_type: 'playlist' } as never);
+  await tick(el);
+  await tick(el);
+  const browse = el.shadowRoot!.querySelector('sonos-ha-media-player-browse')!;
+  browse.dispatchEvent(
+    new CustomEvent('media-browsed', {
+      detail: {
+        ids: el.navigateIds,
+        current: { title: 'My Playlist', media_content_id: 'library://playlist/1', media_content_type: 'playlist', children: [] },
+      },
+    }),
+  );
+  await tick(el);
+
+  const titles = [...el.shadowRoot!.querySelectorAll('sonos-icon-button')].map((b) => b.getAttribute('title'));
+  expect(titles).toContain('Remove from favorites');
+  expect((browse as unknown as { showFavorites: boolean }).showFavorites).toBe(true);
 });
