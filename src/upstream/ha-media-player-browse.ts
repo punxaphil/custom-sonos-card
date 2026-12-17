@@ -1283,6 +1283,8 @@ export class HaMediaPlayerBrowse extends LitElement {
         .browse-list-row.has-favorite {
           display: flex;
           align-items: center;
+          width: 100%;
+          box-sizing: border-box;
         }
 
         .browse-list-row.has-favorite ha-list-item-button {
