@@ -1280,15 +1280,19 @@ export class HaMediaPlayerBrowse extends LitElement {
           }
         }
 
+        .browse-list-row.has-favorite {
+          display: flex;
+          align-items: center;
+        }
+
         .browse-list-row.has-favorite ha-list-item-button {
-          padding-inline-end: 44px;
+          flex: 1 1 auto;
+          min-width: 0;
         }
 
         .browse-list-row .list-favorite {
-          position: absolute;
-          top: 50%;
-          inset-inline-end: 4px;
-          translate: 0 -50%;
+          flex: 0 0 auto;
+          margin-inline-end: 4px;
           color: var(--secondary-text-color);
           --ha-icon-button-size: 40px;
         }
