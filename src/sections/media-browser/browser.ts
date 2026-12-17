@@ -28,6 +28,13 @@ interface NavigateId {
 const rememberedPaths = new WeakMap<object, { ids: NavigateId[]; title: string; fromFavorites: boolean }>();
 
 const ROOT_NAV: NavigateId = { media_content_id: undefined, media_content_type: undefined };
+
+// Discovery and the favourite-uri set survive the Favorites<->Browser view
+// switch, which destroys and recreates this component. Without the cache
+// every mount fired two config_entries/get calls plus six get_library
+// calls competing with the browse the user is waiting for (#923).
+const musicAssistantCache = new WeakMap<object, { massConfigEntryId: string; massQueueConfigEntryId: string; favoriteUris: Set<string>; fetchedAt: number }>();
+const FAVORITE_URIS_TTL_MS = 60_000;
 const START_PATH_KEY = 'sonos-card-media-browser-start';
 
 export class MediaBrowserBrowser extends LitElement {
@@ -76,6 +83,30 @@ export class MediaBrowserBrowser extends LitElement {
 
   private async discoverMusicAssistant() {
     this.musicAssistantService = new MusicAssistantService(this.store.hass);
+    const cached = musicAssistantCache.get(this.store.config);
+    if (cached) {
+      this.massConfigEntryId = cached.massConfigEntryId;
+      this.massQueueConfigEntryId = cached.massQueueConfigEntryId;
+      this.favoriteUris = cached.favoriteUris;
+      // A missing mass_queue entry is not cached forever: it may simply
+      // not have been loaded on the first visit, so retry discovery
+      // until it appears instead of leaving hearts unavailable.
+      if (!this.massQueueConfigEntryId) {
+        try {
+          this.massQueueConfigEntryId = (await this.musicAssistantService.discoverMassQueueConfigEntryId()) ?? '';
+          if (this.massQueueConfigEntryId) {
+            musicAssistantCache.set(this.store.config, { ...cached, massQueueConfigEntryId: this.massQueueConfigEntryId });
+          }
+        } catch (error) {
+          console.warn('Failed to discover Music Assistant configuration:', error);
+        }
+      }
+      if (Date.now() - cached.fetchedAt < FAVORITE_URIS_TTL_MS) {
+        return;
+      }
+      await this.refreshFavorites();
+      return;
+    }
     try {
       this.massConfigEntryId = this.store.config.search?.massConfigEntryId ?? (await this.musicAssistantService.discoverConfigEntryId());
       this.massQueueConfigEntryId = (await this.musicAssistantService.discoverMassQueueConfigEntryId()) ?? '';
@@ -116,6 +147,12 @@ export class MediaBrowserBrowser extends LitElement {
       }
     }
     this.favoriteUris = next;
+    musicAssistantCache.set(this.store.config, {
+      massConfigEntryId: this.massConfigEntryId,
+      massQueueConfigEntryId: this.massQueueConfigEntryId,
+      favoriteUris: next,
+      fetchedAt: Date.now(),
+    });
   }
 
   private restoreFromStartPath() {
@@ -139,12 +176,22 @@ export class MediaBrowserBrowser extends LitElement {
   }
 
   navigateToFavorite(item: MediaPlayerItem) {
+    // Guard against navigating to the favorite already shown: a second
+    // navigation refetches the same item (#923).
+    if (
+      this.fromFavorites &&
+      this.navigateIds.length === 1 &&
+      this.navigateIds[0].media_content_id === item.media_content_id &&
+      this.navigateIds[0].media_content_type === item.media_content_type
+    ) {
+      return;
+    }
     this.fromFavorites = true;
-    // Root the favorite path like shortcuts, so the browse component has a
-    // parent to load from; goBack is origin-aware and returns to the
-    // Favorites view from the favorite itself instead of the browser root.
+    // No root parent entry: the browse component fetches the parent in
+    // parallel, and the browser root is never shown on this path (back
+    // is origin-aware and returns to the Favorites view). Fetching it
+    // only competed with the favorite itself (#923).
     this.navigateIds = [
-      ROOT_NAV,
       {
         media_content_id: item.media_content_id,
         media_content_type: item.media_content_type,
@@ -212,7 +259,7 @@ export class MediaBrowserBrowser extends LitElement {
     // Origin-aware back: at the favorite opened from Favorites, back goes
     // to the Favorites view, not up into the browser tree. Deeper inside
     // the favorite, back pops one level as usual.
-    if (this.fromFavorites && this.navigateIds.length <= 2) {
+    if (this.fromFavorites && (this.navigateIds.length <= 1 || (this.navigateIds.length === 2 && !this.navigateIds[0].media_content_id))) {
       this.goToFavorites();
       return;
     }
@@ -344,6 +391,14 @@ export class MediaBrowserBrowser extends LitElement {
           next.add(uri);
         }
         this.favoriteUris = next;
+        // Keep the cached set in step, or reopening the browser within
+        // the TTL restores the old heart state and can send the wrong
+        // add/remove action. fetchedAt is preserved: the rest of the
+        // set is still as old as it was.
+        const cached = musicAssistantCache.get(this.store.config);
+        if (cached) {
+          musicAssistantCache.set(this.store.config, { ...cached, favoriteUris: next });
+        }
       }
     } finally {
       const next = new Set(this.favoriteLoadingUris);

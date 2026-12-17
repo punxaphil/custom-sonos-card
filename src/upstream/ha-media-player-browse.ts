@@ -179,6 +179,22 @@ export class HaMediaPlayerBrowse extends LitElement {
     } else if (!changedProps.has('navigateIds')) {
       // Neither entity ID or navigateIDs changed, nothing to fetch
       return;
+    } else {
+      // Same path in a new array: nothing to fetch. Callers replacing
+      // navigateIds with an equal path used to refetch current + parent
+      // and keep the spinner up for the second fetch (#923).
+      const oldIds = changedProps.get('navigateIds') as this['navigateIds'] | undefined;
+      if (
+        oldIds &&
+        oldIds.length === this.navigateIds.length &&
+        oldIds.every(
+          (oldVal, idx) =>
+            oldVal.media_content_id === this.navigateIds[idx].media_content_id &&
+            oldVal.media_content_type === this.navigateIds[idx].media_content_type,
+        )
+      ) {
+        return;
+      }
     }
 
     this._setError(undefined);
