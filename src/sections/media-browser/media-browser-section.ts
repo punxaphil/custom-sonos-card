@@ -124,7 +124,12 @@ export class MediaBrowser extends LitElement {
     this.pendingFavorite = event.detail;
     this.view = 'browser';
     rememberedViews.set(this.store.config, 'browser');
-    void this.updateComplete.then(() => this.browserComponent?.navigateToFavorite(event.detail));
+    void this.updateComplete.then(() => {
+      this.browserComponent?.navigateToFavorite(event.detail);
+      // Clear once used, so opening the browser from the header later does
+      // not force navigation back into this favorite.
+      this.pendingFavorite = undefined;
+    });
   };
 
   private onMediaItemSelected = (event: CustomEvent) => {
