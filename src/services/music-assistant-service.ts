@@ -24,9 +24,15 @@ import { EnqueueMode, MusicAssistantFavoritesMediaType } from '../types';
 
 const LIBRARY_URI_PREFIX = 'library://';
 
+// Shared across service instances: Search creates a new service each time it
+// is opened, and the session cache must survive leaving the section.
+const sharedCollectionCache = new Map<string, MusicAssistantCollectionResult>();
+const collectionCacheGenerations = new Map<string, number>();
+let collectionCacheEpoch = 0;
+
 export class MusicAssistantService {
   private readonly hass: HomeAssistant;
-  private readonly collectionCache = new Map<string, MusicAssistantCollectionResult>();
+  private readonly collectionCache = sharedCollectionCache;
 
   constructor(hass: HomeAssistant) {
     this.hass = hass;
@@ -400,6 +406,9 @@ export class MusicAssistantService {
    */
   clearCollectionCache(): void {
     this.collectionCache?.clear();
+    // Invalidate writes from requests still in flight.
+    collectionCacheEpoch++;
+    collectionCacheGenerations.clear();
   }
 
   getCachedCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): MusicAssistantCollectionResult | undefined {
@@ -417,6 +426,9 @@ export class MusicAssistantService {
     if (cached && !refresh) {
       return cached;
     }
+    const generation = (collectionCacheGenerations.get(cacheKey) ?? 0) + 1;
+    collectionCacheGenerations.set(cacheKey, generation);
+    const epoch = collectionCacheEpoch;
     const identity = mediaType === 'artist' ? getMusicAssistantItemIdentity(uri, mediaType) : undefined;
     let result: MusicAssistantCollectionResult | undefined;
     if (identity && (identity.provider === 'spotify' || identity.provider.startsWith('spotify--'))) {
@@ -426,7 +438,9 @@ export class MusicAssistantService {
       }
     }
     result ??= await getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
-    if (mediaType !== 'podcast') {
+    // Only the latest request for this key may populate the cache, so a slow
+    // older response cannot overwrite a newer one.
+    if (mediaType !== 'podcast' && epoch === collectionCacheEpoch && collectionCacheGenerations.get(cacheKey) === generation) {
       this.collectionCache?.set(cacheKey, result);
     }
     return result;

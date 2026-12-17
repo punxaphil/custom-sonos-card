@@ -83,7 +83,7 @@ export class SearchBrowseView extends LitElement {
       </div>
       <div class="no-results" ?hidden=${!this.browseError}>${this.browseError}</div>
       <div class="no-results" ?hidden=${this.browseLoading || !!this.browseError || this.browseResults.length > 0}>No items found</div>
-      <ha-list-base class="list" ?hidden=${this.browseResults.length === 0}>
+      <ha-list-base class="list" ?hidden=${this.browseResults.length === 0} @keydown=${this.handleListKeydown}>
         ${
           this.browseResults.length > 100
             ? html`<sonos-lit-virtualizer scroller .items=${this.browseResults} .renderItem=${this.renderBrowseItem}></sonos-lit-virtualizer>`
@@ -99,6 +99,7 @@ export class SearchBrowseView extends LitElement {
     const twoLine = this.store.config.search?.twoLineItems ?? false;
     return html`
       <sonos-media-row
+        tabindex="-1"
         @click=${() => this.onBrowseItemClick(index)}
         .item=${twoLine ? { ...mediaPlayerItem, title: browseItem.title } : mediaPlayerItem}
         .twoLine=${twoLine}
@@ -107,6 +108,24 @@ export class SearchBrowseView extends LitElement {
         .store=${this.store}
       ></sonos-media-row>
     `;
+  };
+
+  private handleListKeydown = (e: KeyboardEvent) => {
+    // ha-list-base Home/End only sees mounted rows; in the virtualized list
+    // that stops at the overscan window. Navigate by logical index instead.
+    if ((e.key !== 'Home' && e.key !== 'End') || this.browseResults.length <= 100) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const index = e.key === 'Home' ? 0 : this.browseResults.length - 1;
+    const virtualizer = this.shadowRoot?.querySelector('sonos-lit-virtualizer') as
+      (HTMLElement & { element?: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void } }) | null;
+    virtualizer?.element?.(index)?.scrollIntoView({ block: 'nearest' });
+    requestAnimationFrame(() => {
+      const rows = this.shadowRoot?.querySelectorAll<HTMLElement>('sonos-media-row');
+      rows?.[e.key === 'Home' ? 0 : rows.length - 1]?.focus();
+    });
   };
 
   private async loadCollection() {
@@ -256,6 +275,11 @@ export class SearchBrowseView extends LitElement {
           overflow-x: hidden;
           flex: 1;
           min-height: 0;
+        }
+        /* ha-list-base wraps the slot in an auto-height base part; give it a
+           definite height so the virtualizer fills the browse pane. */
+        .list::part(base) {
+          height: 100%;
         }
       `,
     ];

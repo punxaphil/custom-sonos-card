@@ -77,7 +77,10 @@ export async function getMusicAssistantCollectionItems(
     console.error(`Failed to get collection items (${service}):`, e);
     throw e;
   }
-  if (items.length < COLLECTION_PAGE_SIZE) {
+  if (items.length !== COLLECTION_PAGE_SIZE) {
+    // Fewer than a page is complete, and more than a page means mass_queue
+    // already returned the whole collection; only exactly one page can be
+    // its capped first page.
     return { items, truncated: false };
   }
   // mass_queue caps album/playlist tracks at one page with no way to ask for
@@ -93,8 +96,10 @@ export async function getMusicAssistantCollectionItems(
       if (!tracks.length) {
         return { items, truncated: false };
       }
-      if (tracks[0].uri === items[0].uri) {
-        // The server ignored offset (older Music Assistant): the list is capped.
+      if (tracks.every((track, index) => track.uri === items[index]?.uri)) {
+        // The whole page repeats the first page: the server ignored offset
+        // (older Music Assistant) and the list is capped. A single repeated
+        // track at the page boundary is legitimate and must not trigger this.
         return { items, truncated: true };
       }
       items = [...items, ...tracks];

@@ -229,6 +229,56 @@ describe('Music Assistant podcasts', () => {
     expect(callWS.mock.calls[callWS.mock.calls.length - 1][0].service_data.command).toBe('music/albums/album_tracks');
   });
 
+  it('does not paginate when mass_queue already returns the complete collection', async () => {
+    const tracks = Array.from({ length: 731 }, (_, index) => ({
+      media_title: `Song ${index + 1}`,
+      media_content_id: `spotify--x://track/${index + 1}`,
+    }));
+    callWS.mockResolvedValue({ response: { tracks } });
+
+    const result = await service.getCollectionItems('spotify--x://playlist/full', 'playlist', 'queue-entry');
+
+    expect(result.items).toHaveLength(731);
+    expect(result.truncated).toBe(false);
+    expect(callWS).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the rest when track 501 legitimately repeats track 1', async () => {
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      media_title: `Song ${index + 1}`,
+      media_content_id: `spotify--x://track/${index + 1}`,
+    }));
+    const rest = [
+      { name: 'Song 1', uri: 'spotify--x://track/1', artists: [] },
+      { name: 'Song 502', uri: 'spotify--x://track/502', artists: [] },
+    ];
+    callWS.mockImplementation(async (request) => (request.service === 'send_command' ? { response: { response: rest } } : { response: { tracks: firstPage } }));
+
+    const result = await service.getCollectionItems('spotify--x://playlist/repeat', 'playlist', 'queue-entry');
+
+    expect(result.items).toHaveLength(502);
+    expect(result.truncated).toBe(false);
+  });
+
+  it('shares the collection cache across service instances and ignores stale writes', async () => {
+    let resolveSlow: (value: unknown) => void = () => {};
+    callWS
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSlow = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ response: { tracks: [{ media_title: 'New', media_content_id: 'library://track/new' }] } });
+    const slow = service.getCollectionItems('library://playlist/race', 'playlist', 'queue-entry');
+    const fresh = await service.getCollectionItems('library://playlist/race', 'playlist', 'queue-entry', true);
+    resolveSlow({ response: { tracks: [{ media_title: 'Old', media_content_id: 'library://track/old' }] } });
+    await slow;
+
+    const otherInstance = new MusicAssistantService(hass);
+    expect(otherInstance.getCachedCollectionItems('library://playlist/race', 'playlist', 'queue-entry')).toEqual(fresh);
+  });
+
   it.each([PODCAST_URI, EPISODE_URI])('plays %s through the existing Music Assistant playback action', async (uri) => {
     const player = new MediaPlayer(
       {
