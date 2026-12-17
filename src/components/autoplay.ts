@@ -31,6 +31,19 @@ class Autoplay extends LitElement {
     }
     .off {
       opacity: 0.45;
+      position: relative;
+    }
+    .off::after {
+      content: '';
+      position: absolute;
+      left: 18%;
+      right: 18%;
+      top: 50%;
+      height: 2px;
+      border-radius: 2px;
+      background: currentColor;
+      transform: rotate(-45deg);
+      pointer-events: none;
     }
   `;
 }

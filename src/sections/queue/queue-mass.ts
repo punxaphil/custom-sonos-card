@@ -38,18 +38,20 @@ export class QueueMass extends LitElement {
         <div class="error-message" ?hidden=${!ctrl.showConfigMessage}><p>${MASS_CONFIG_MESSAGE}</p></div>
         <div class="error-message" ?hidden=${!ctrl.showQueueMessage}><p>${MASS_QUEUE_MESSAGE}</p></div>
         <div class="error-message" ?hidden=${!ctrl.errorMessage}><p>${ctrl.errorMessage}</p></div>
+        <sonos-queue-header
+          ?hidden=${ctrl.showConfigMessage}
+          .queueTitle=${ctrl.queueTitle}
+          .itemCount=${ctrl.queueItems.length}
+          .items=${ctrl.queueItems}
+          .selectMode=${ctrl.selectMode}
+          .hasSelection=${hasSelection}
+          .operationRunning=${operationRunning}
+          .queueUnavailable=${ctrl.hasError}
+          .store=${this.store}
+          @queue-search-action=${(e: Event) => handleSearchAction(ctrl, (e as CustomEvent).detail)}
+          @queue-header-action=${(e: Event) => handleHeaderAction(ctrl, (e as CustomEvent).detail)}
+        ></sonos-queue-header>
         <div class="queue-content" ?hidden=${ctrl.hasError}>
-          <sonos-queue-header
-            .queueTitle=${ctrl.queueTitle}
-            .itemCount=${ctrl.queueItems.length}
-            .items=${ctrl.queueItems}
-            .selectMode=${ctrl.selectMode}
-            .hasSelection=${hasSelection}
-            .operationRunning=${operationRunning}
-            .store=${this.store}
-            @queue-search-action=${(e: Event) => handleSearchAction(ctrl, (e as CustomEvent).detail)}
-            @queue-header-action=${(e: Event) => handleHeaderAction(ctrl, (e as CustomEvent).detail)}
-          ></sonos-queue-header>
           <sonos-queue-list
             .loading=${ctrl.loading}
             .searchExpanded=${ctrl.searchExpanded}
