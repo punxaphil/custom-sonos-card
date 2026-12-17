@@ -16,6 +16,7 @@ describe('Music Assistant provider search actions', () => {
   const service = new MusicAssistantService(hass);
 
   beforeEach(() => {
+    service.clearCollectionCache();
     vi.resetAllMocks();
   });
 
@@ -84,9 +85,12 @@ describe('Music Assistant provider search actions', () => {
       },
     });
 
-    expect(await service.getCollectionItems(ARTIST_URI, 'artist', QUEUE_ENTRY)).toEqual([
-      expect.objectContaining({ title: 'Eagles - Song', subtitle: '(Album)', mediaType: 'track', uri: trackUri, imageUrl: 'https://example.com/album.jpg' }),
-    ]);
+    expect(await service.getCollectionItems(ARTIST_URI, 'artist', QUEUE_ENTRY)).toEqual({
+      items: [
+        expect.objectContaining({ title: 'Eagles - Song', subtitle: '(Album)', mediaType: 'track', uri: trackUri, imageUrl: 'https://example.com/album.jpg' }),
+      ],
+      truncated: false,
+    });
     expect(callWS).toHaveBeenCalledExactlyOnceWith({
       type: 'call_service',
       domain: 'mass_queue',
@@ -102,7 +106,7 @@ describe('Music Assistant provider search actions', () => {
 
   it('falls back to the existing artist service when the server does not support top tracks', async () => {
     callWS.mockRejectedValueOnce({ message: 'Invalid command: music/artists/top_tracks' }).mockResolvedValueOnce({ response: { tracks: [] } });
-    expect(await service.getCollectionItems(ARTIST_URI, 'artist', QUEUE_ENTRY)).toEqual([]);
+    expect(await service.getCollectionItems(ARTIST_URI, 'artist', QUEUE_ENTRY)).toEqual({ items: [], truncated: false });
     expect(callWS).toHaveBeenLastCalledWith({
       type: 'call_service',
       domain: 'mass_queue',
@@ -115,7 +119,7 @@ describe('Music Assistant provider search actions', () => {
   it('preserves the existing library artist browse request', async () => {
     const uri = 'library://artist/12';
     callWS.mockResolvedValue({ response: { tracks: [] } });
-    expect(await service.getCollectionItems(uri, 'artist', QUEUE_ENTRY)).toEqual([]);
+    expect(await service.getCollectionItems(uri, 'artist', QUEUE_ENTRY)).toEqual({ items: [], truncated: false });
     expect(callWS).toHaveBeenCalledWith({
       type: 'call_service',
       domain: 'mass_queue',

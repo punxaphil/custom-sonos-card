@@ -5,6 +5,21 @@ import type { MediaPlayerItem } from '../../types';
 import { customEvent } from '../../utils/utils';
 import type { QueueListAction } from './queue.types';
 import '../../components/media-row';
+import '../../upstream/resources/virtualizer';
+
+// Above this many items the queue is rendered with Lit's virtualizer
+// (@lit-labs/virtualizer, the same sonos-lit-virtualizer the media
+// browser and search browse use): only the rows near the viewport
+// exist in the DOM, so a queue with hundreds of items neither blocks
+// the UI on load nor re-renders every row on each queue refresh.
+// Smaller queues keep the plain list, where every row is present for
+// drag-and-drop and keyboard focus exactly as before.
+export const QUEUE_VIRTUALIZE_THRESHOLD = 100;
+
+interface VirtualizerElement extends HTMLElement {
+  element(index: number): { scrollIntoView(options?: ScrollIntoViewOptions): void } | undefined;
+  layoutComplete?: Promise<void>;
+}
 
 export class QueueList extends LitElement {
   @property({ type: Boolean }) loading = false;
@@ -33,7 +48,30 @@ export class QueueList extends LitElement {
   private autoScrollSpeed = 0;
   private autoScrollClientY: number | null = null;
 
+  private hasScrolledToSelected = false;
+
+  private get virtualized(): boolean {
+    return this.displayItems.length > QUEUE_VIRTUALIZE_THRESHOLD;
+  }
+
+  private virtualizerElement(): VirtualizerElement | null {
+    return this.shadowRoot?.querySelector<VirtualizerElement>('sonos-lit-virtualizer') ?? null;
+  }
+
+  // Index into displayItems for a real queue index (they differ when
+  // only search matches are shown).
+  private displayIndexFor(realIndex: number): number {
+    return this.shownIndices.length > 0 ? this.shownIndices.indexOf(realIndex) : realIndex;
+  }
+
   scrollToItem(index: number) {
+    // In a virtualized list the target row may not be in the DOM; the
+    // virtualizer's element() proxy scrolls it into view regardless.
+    const virtualizer = this.virtualizerElement();
+    if (virtualizer) {
+      virtualizer.element(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     this.shadowRoot?.querySelectorAll('sonos-media-row')?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -49,75 +87,86 @@ export class QueueList extends LitElement {
   }
 
   render() {
-    const queueConfig = this.store?.config?.queue ?? {};
-    const showItemControls = queueConfig.showItemControls ?? true;
-    const twoLineItems = queueConfig.twoLineItems ?? true;
-    const showDeleteButton = queueConfig.showDeleteButton ?? true;
-    const lastShownIndex = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
     return html`
       <div
-        class="list ${this.searchExpanded ? 'search-active' : ''}"
+        class="list ${this.searchExpanded ? 'search-active' : ''} ${this.virtualized ? 'virtualized' : ''}"
         @pointermove=${this.onPointerMove}
         @pointerup=${this.onPointerUp}
         @pointercancel=${this.onPointerCancel}
       >
         <div class="loading" ?hidden=${!this.loading}><ha-spinner></ha-spinner></div>
-        <ha-list-base ?hidden=${this.loading}>
-          ${this.displayItems.map((item, index) => {
-            const realIndex = this.shownIndices.length > 0 ? this.shownIndices[index] : index;
-            const isSelected = this.selectedIndex >= 0 && realIndex === this.selectedIndex;
-            const isPlaying = isSelected && this.store.activePlayer.isPlaying();
-            const isSearchHighlight = this.searchHighlightIndex === realIndex;
-            const isChecked = this.selectedIndices.has(realIndex);
-            const queueButtonDisabled = isSelected || (this.selectedIndex >= 0 && realIndex === this.selectedIndex + 1);
-            // Drag handle is only on upcoming rows: dragging an
-            // already-played song back into the queue never landed
-            // right, so played songs can no longer be dragged. They
-            // still get the right-side Play next button (in a grey
-            // circle, like the upcoming rows) so one can be played
-            // again, but no delete. Upcoming rows can be reordered
-            // in both directions. Delete is only for items after the
-            // current one.
-            const afterCurrent = realIndex > this.selectedIndex;
-            return html`
-              <sonos-media-row
-                @click=${() => this.onRowClick(index)}
-                .item=${item}
-                .selected=${isSelected}
-                .playing=${isPlaying}
-                .played=${this.selectedIndex >= 0 && realIndex < this.selectedIndex}
-                .searchHighlight=${isSearchHighlight}
-                .showCheckbox=${this.selectMode}
-                .showQueueButton=${this.showQueueButton}
-                .queueButtonDisabled=${queueButtonDisabled}
-                .checked=${isChecked}
-                .twoLine=${twoLineItems}
-                .showItemControls=${showItemControls && !this.selectMode && !isSelected}
-                .showDragHandle=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent}
-                .canPlayNext=${showItemControls && !this.selectMode && !isSelected}
-                .canDelete=${showDeleteButton && afterCurrent}
-                .canMoveUp=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && realIndex > this.selectedIndex + 1}
-                .canMoveDown=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent && realIndex < lastShownIndex}
-                .controlsDisabled=${this.operationRunning}
-                .suppressScrollToSelected=${this.suppressScrollToSelected || this.draggedIndex !== null}
-                .dropPosition=${this.dropIndex === realIndex ? this.dropPosition : null}
-                .dragging=${this.draggedIndex === realIndex}
-                .dragOffsetY=${this.pointerDragging && this.draggedIndex === realIndex ? this.pointerOffsetY : null}
-                @pointer-drag-start=${(e: CustomEvent<{ pointerId: number; clientY: number }>) => this.onPointerDragStart(realIndex, e)}
-                @checkbox-change=${(e: CustomEvent<{ checked: boolean }>) =>
-                  this.dispatchAction({ type: 'checkbox-change', payload: { realIndex, checked: e.detail.checked } })}
-                @queue-item=${() => this.dispatchAction({ type: 'queue-item', payload: { realIndex } })}
-                @move-up=${() => this.onKeyboardMove(realIndex, -1)}
-                @move-down=${() => this.onKeyboardMove(realIndex, 1)}
-                @delete-item=${() => this.dispatchAction({ type: 'delete-item', payload: { realIndex } })}
-                .store=${this.store}
-              ></sonos-media-row>
-            `;
-          })}
-        </ha-list-base>
+        ${
+          this.virtualized
+            ? html`<sonos-lit-virtualizer
+                scroller
+                ?hidden=${this.loading}
+                .items=${this.displayItems}
+                .renderItem=${(item: MediaPlayerItem, index: number) => this.renderQueueItem(item, index)}
+              ></sonos-lit-virtualizer>`
+            : html`<ha-list-base ?hidden=${this.loading}> ${this.displayItems.map((item, index) => this.renderQueueItem(item, index))} </ha-list-base>`
+        }
       </div>
     `;
   }
+
+  private renderQueueItem = (item: MediaPlayerItem, index: number) => {
+    const queueConfig = this.store?.config?.queue ?? {};
+    const showItemControls = queueConfig.showItemControls ?? true;
+    const twoLineItems = queueConfig.twoLineItems ?? true;
+    const showDeleteButton = queueConfig.showDeleteButton ?? true;
+    const lastShownIndex = this.shownIndices.length > 0 ? Math.max(...this.shownIndices) : this.displayItems.length - 1;
+    const realIndex = this.shownIndices.length > 0 ? this.shownIndices[index] : index;
+    const isSelected = this.selectedIndex >= 0 && realIndex === this.selectedIndex;
+    const isPlaying = isSelected && this.store.activePlayer.isPlaying();
+    const isSearchHighlight = this.searchHighlightIndex === realIndex;
+    const isChecked = this.selectedIndices.has(realIndex);
+    const queueButtonDisabled = isSelected || (this.selectedIndex >= 0 && realIndex === this.selectedIndex + 1);
+    // Drag handle is only on upcoming rows: dragging an
+    // already-played song back into the queue never landed
+    // right, so played songs can no longer be dragged. They
+    // still get the right-side Play next button (in a grey
+    // circle, like the upcoming rows) so one can be played
+    // again, but no delete. Upcoming rows can be reordered
+    // in both directions. Delete is only for items after the
+    // current one.
+    const afterCurrent = realIndex > this.selectedIndex;
+    return html`
+      <sonos-media-row
+        data-real-index=${realIndex}
+        @click=${() => this.onRowClick(index)}
+        .item=${item}
+        .selected=${isSelected}
+        .playing=${isPlaying}
+        .played=${this.selectedIndex >= 0 && realIndex < this.selectedIndex}
+        .searchHighlight=${isSearchHighlight}
+        .showCheckbox=${this.selectMode}
+        .showQueueButton=${this.showQueueButton}
+        .queueButtonDisabled=${queueButtonDisabled}
+        .checked=${isChecked}
+        .twoLine=${twoLineItems}
+        .showItemControls=${showItemControls && !this.selectMode && !isSelected}
+        .showDragHandle=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent}
+        .reserveDragHandleSpace=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && !afterCurrent}
+        .canPlayNext=${showItemControls && !this.selectMode && !isSelected}
+        .canDelete=${showDeleteButton && afterCurrent}
+        .canMoveUp=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && realIndex > this.selectedIndex + 1}
+        .canMoveDown=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent && realIndex < lastShownIndex}
+        .controlsDisabled=${this.operationRunning}
+        .suppressScrollToSelected=${this.virtualized || this.suppressScrollToSelected || this.draggedIndex !== null}
+        .dropPosition=${this.dropIndex === realIndex ? this.dropPosition : null}
+        .dragging=${this.draggedIndex === realIndex}
+        .dragOffsetY=${this.pointerDragging && this.draggedIndex === realIndex ? this.pointerOffsetY : null}
+        @pointer-drag-start=${(e: CustomEvent<{ pointerId: number; clientY: number }>) => this.onPointerDragStart(realIndex, e)}
+        @checkbox-change=${(e: CustomEvent<{ checked: boolean }>) =>
+          this.dispatchAction({ type: 'checkbox-change', payload: { realIndex, checked: e.detail.checked } })}
+        @queue-item=${() => this.dispatchAction({ type: 'queue-item', payload: { realIndex } })}
+        @move-up=${() => this.onKeyboardMove(realIndex, -1)}
+        @move-down=${() => this.onKeyboardMove(realIndex, 1)}
+        @delete-item=${() => this.dispatchAction({ type: 'delete-item', payload: { realIndex } })}
+        .store=${this.store}
+      ></sonos-media-row>
+    `;
+  };
 
   private onRowClick(displayIndex: number) {
     if (this.suppressNextClick) {
@@ -186,7 +235,9 @@ export class QueueList extends LitElement {
   }
 
   private listElement(): HTMLElement | null {
-    return this.shadowRoot?.querySelector<HTMLElement>('.list') ?? null;
+    // The virtualizer is the scroller for large queues; the plain
+    // list div scrolls otherwise.
+    return this.virtualizerElement() ?? this.shadowRoot?.querySelector<HTMLElement>('.list') ?? null;
   }
 
   private updateAutoScroll(clientY: number) {
@@ -240,7 +291,10 @@ export class QueueList extends LitElement {
     const rows = [...(this.shadowRoot?.querySelectorAll('sonos-media-row') ?? [])];
     let lastRealIndex: number | null = null;
     for (let i = 0; i < rows.length; i++) {
-      const realIndex = this.shownIndices.length > 0 ? this.shownIndices[i] : i;
+      // In a virtualized list only the visible rows are in the DOM, so
+      // the row's position among them is not its queue index; each row
+      // carries its real index.
+      const realIndex = Number(rows[i].getAttribute('data-real-index') ?? i);
       if (realIndex === this.draggedIndex) {
         continue;
       }
@@ -307,6 +361,7 @@ export class QueueList extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
+    this.scrollVirtualizedToSelectedOrHighlight(changed);
     if (this.pendingFocusIndex === null || this.operationRunning) {
       return;
     }
@@ -320,8 +375,54 @@ export class QueueList extends LitElement {
     if (!(this.shadowRoot?.activeElement instanceof HTMLElement) || this.shadowRoot.activeElement.tagName !== 'SONOS-MEDIA-ROW') {
       return;
     }
-    const displayIndex = this.shownIndices.length > 0 ? this.shownIndices.indexOf(realIndex) : realIndex;
-    const row = this.shadowRoot.querySelectorAll('sonos-media-row')[displayIndex];
+    void this.focusRowHandle(realIndex);
+  }
+
+  // In a virtualized list the selected/highlighted row may not exist
+  // in the DOM, so the row cannot scroll itself into view; the list
+  // scrolls via the virtualizer instead. Rows get
+  // suppressScrollToSelected in this mode for the same reason (a
+  // recycled row becoming selected must not yank the list).
+  private scrollVirtualizedToSelectedOrHighlight(changed: PropertyValues): void {
+    if (!this.virtualized || this.loading) {
+      return;
+    }
+    if (changed.has('searchHighlightIndex') && this.searchHighlightIndex >= 0) {
+      const displayIndex = this.displayIndexFor(this.searchHighlightIndex);
+      if (displayIndex >= 0) {
+        this.scrollToItem(displayIndex);
+      }
+      return;
+    }
+    if (this.suppressScrollToSelected || this.draggedIndex !== null || this.selectedIndex < 0) {
+      return;
+    }
+    const firstItems = changed.has('displayItems') && !this.hasScrolledToSelected;
+    if (changed.has('selectedIndex') || firstItems) {
+      const displayIndex = this.displayIndexFor(this.selectedIndex);
+      if (displayIndex >= 0) {
+        this.hasScrolledToSelected = true;
+        this.scrollToItem(displayIndex);
+      }
+    }
+  }
+
+  private async focusRowHandle(realIndex: number): Promise<void> {
+    const findRow = () => this.shadowRoot?.querySelector(`sonos-media-row[data-real-index="${realIndex}"]`);
+    let row = findRow();
+    if (!row) {
+      // The moved row is outside the rendered range: scroll it into
+      // view through the virtualizer, then focus once it exists.
+      const displayIndex = this.displayIndexFor(realIndex);
+      const virtualizer = this.virtualizerElement();
+      if (displayIndex < 0 || !virtualizer) {
+        return;
+      }
+      virtualizer.element(displayIndex)?.scrollIntoView({ block: 'nearest' });
+      await virtualizer.layoutComplete;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      row = findRow();
+    }
     row?.shadowRoot?.querySelector<HTMLElement>('.drag-handle')?.focus();
   }
 
@@ -386,11 +487,60 @@ export class QueueList extends LitElement {
       overflow-x: hidden;
       position: relative;
       flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
       --mdc-icon-button-size: 1.5em;
       --mdc-icon-size: 1em;
     }
     .list.search-active {
       padding-top: 3rem;
+    }
+    /* Large queues: the virtualizer is the scroller and only renders
+       the rows near the viewport. The outer list must not scroll as
+       well, or the virtualizer's own scrollbar never shows. */
+    .list.virtualized {
+      overflow: hidden;
+    }
+    sonos-lit-virtualizer {
+      display: block;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    /* Neither scroller inherits HA's scrollbar styling (it does not
+       cross into this shadow root), so on macOS both fall back to
+       overlay scrollbars that stay invisible even while scrolling.
+       Style them the way HA styles its own scrollers: defining the
+       webkit scrollbar forces a classic, always-visible bar. */
+    .list,
+    sonos-lit-virtualizer {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb-color, rgba(127, 127, 127, 0.5)) transparent;
+    }
+    .list::-webkit-scrollbar,
+    sonos-lit-virtualizer::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .list::-webkit-scrollbar-track,
+    sonos-lit-virtualizer::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .list::-webkit-scrollbar-thumb,
+    sonos-lit-virtualizer::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb-color, rgba(127, 127, 127, 0.5));
+      border-radius: 4px;
+    }
+    /* The virtualizer positions rows absolutely without a width, so
+       without this they shrink to their content: the controls sit
+       right after the title instead of at the right edge, and long
+       titles push them out of the card instead of truncating. */
+    sonos-media-row {
+      width: 100%;
+      box-sizing: border-box;
     }
     .loading {
       display: flex;

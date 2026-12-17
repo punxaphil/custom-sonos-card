@@ -2,11 +2,29 @@ import { HomeAssistant } from 'custom-card-helpers';
 import {
   MusicAssistantCollectionItem,
   MusicAssistantCollectionResponse,
+  MusicAssistantCollectionResult,
   MusicAssistantMediaType,
   MusicAssistantSearchResult,
   SearchResultItem,
 } from '../sections/search/search.types';
-import { resolveMusicAssistantProvider } from '../utils/music-assistant-uri';
+import { getMusicAssistantItemIdentity, resolveMusicAssistantProvider } from '../utils/music-assistant-uri';
+
+/** mass_queue returns at most this many collection tracks per call. */
+export const COLLECTION_PAGE_SIZE = 500;
+const MAX_COLLECTION_PAGES = 20;
+
+const COLLECTION_TRACKS_COMMAND: Partial<Record<MusicAssistantMediaType, string>> = {
+  album: 'music/albums/album_tracks',
+  playlist: 'music/playlists/playlist_tracks',
+};
+
+type RawCollectionTrack = {
+  name: string;
+  uri: string;
+  favorite?: boolean | null;
+  artists?: { name: string }[];
+  album?: { name?: string } & TrackMetadata;
+} & TrackMetadata;
 
 export const SPOTIFY_ARTIST_TRACKS_COMMAND = 'music/artists/top_tracks';
 
@@ -43,8 +61,9 @@ export async function getMusicAssistantCollectionItems(
   uri: string,
   mediaType: MusicAssistantMediaType,
   configEntryId: string,
-): Promise<SearchResultItem[]> {
+): Promise<MusicAssistantCollectionResult> {
   const service = mediaType === 'podcast' ? 'get_podcast_episodes' : `get_${mediaType}_tracks`;
+  let items: SearchResultItem[];
   try {
     const { response } = await hass.callWS<{ response: MusicAssistantCollectionResponse }>({
       type: 'call_service',
@@ -53,11 +72,91 @@ export async function getMusicAssistantCollectionItems(
       service_data: { uri, config_entry_id: configEntryId },
       return_response: true,
     });
-    return transformCollectionItems(response, mediaType);
+    items = transformCollectionItems(response, mediaType);
   } catch (e) {
     console.error(`Failed to get collection items (${service}):`, e);
     throw e;
   }
+  if (items.length !== COLLECTION_PAGE_SIZE) {
+    // Fewer than a page is complete, and more than a page means mass_queue
+    // already returned the whole collection; only exactly one page can be
+    // its capped first page.
+    return { items, truncated: false };
+  }
+  // mass_queue caps album/playlist tracks at one page with no way to ask for
+  // the rest, so fetch the remaining pages straight from Music Assistant.
+  const command = COLLECTION_TRACKS_COMMAND[mediaType];
+  const identity = command ? getMusicAssistantItemIdentity(uri, mediaType) : undefined;
+  if (!command || !identity) {
+    return { items, truncated: true };
+  }
+  try {
+    for (let page = 1; page < MAX_COLLECTION_PAGES; page++) {
+      const tracks = await fetchCollectionPage(hass, command, identity, configEntryId, page * COLLECTION_PAGE_SIZE);
+      if (!tracks.length) {
+        return { items, truncated: false };
+      }
+      if (tracks.every((track, index) => track.uri === items[index]?.uri)) {
+        // The whole page repeats the first page: the server ignored offset
+        // (older Music Assistant) and the list is capped. A single repeated
+        // track at the page boundary is legitimate and must not trigger this.
+        return { items, truncated: true };
+      }
+      items = [...items, ...tracks];
+      if (tracks.length < COLLECTION_PAGE_SIZE) {
+        return { items, truncated: false };
+      }
+    }
+    return { items, truncated: true };
+  } catch (e) {
+    console.warn('Failed to fetch the rest of the collection, showing the first page:', e);
+    return { items, truncated: true };
+  }
+}
+
+async function fetchCollectionPage(
+  hass: HomeAssistant,
+  command: string,
+  identity: { provider: string; item_id: string },
+  configEntryId: string,
+  offset: number,
+): Promise<SearchResultItem[]> {
+  const { response } = await hass.callWS<{ response: { response: RawCollectionTrack[] } }>({
+    type: 'call_service',
+    domain: 'mass_queue',
+    service: 'send_command',
+    service_data: {
+      command,
+      data: {
+        item_id: identity.item_id,
+        provider_instance_id_or_domain: identity.provider,
+        limit: COLLECTION_PAGE_SIZE,
+        offset,
+      },
+      config_entry_id: configEntryId,
+    },
+    return_response: true,
+  });
+  if (!Array.isArray(response.response)) {
+    throw new Error(`Invalid ${command} response`);
+  }
+  return response.response.map(transformRawCollectionTrack);
+}
+
+function transformRawCollectionTrack(track: RawCollectionTrack): SearchResultItem {
+  const artist = track.artists
+    ?.map((item) => item.name)
+    .filter(Boolean)
+    .join(', ');
+  return {
+    title: artist ? `${artist} - ${track.name}` : track.name,
+    subtitle: track.album?.name || undefined,
+    uri: track.uri,
+    mediaType: 'track',
+    imageUrl: remoteImage(track) ?? remoteImage(track.album),
+    favorite: track.favorite ?? false,
+    displayProvider: resolveMusicAssistantProvider({ uri: track.uri }),
+  };
 }
 
 function transformCollectionItems(response: MusicAssistantCollectionResponse, mediaType: MusicAssistantMediaType): SearchResultItem[] {

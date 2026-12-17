@@ -21,6 +21,12 @@ export interface MusicAssistantCollectionResponse {
   episodes?: MusicAssistantCollectionItem[];
 }
 
+export interface MusicAssistantCollectionResult {
+  items: SearchResultItem[];
+  /** True when the server capped the list and the rest could not be fetched. */
+  truncated: boolean;
+}
+
 export type LibraryFilter = 'all' | 'library' | 'non-library';
 
 export type SearchViewMode = 'list' | 'grid';

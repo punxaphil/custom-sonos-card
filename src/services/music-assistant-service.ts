@@ -10,6 +10,7 @@ import {
   TemplateResult,
 } from '../types';
 import {
+  MusicAssistantCollectionResult,
   MusicAssistantMediaType,
   MusicAssistantSearchResponse,
   MusicAssistantSearchResult,
@@ -24,8 +25,15 @@ import { EnqueueMode, MusicAssistantFavoritesMediaType } from '../types';
 
 const LIBRARY_URI_PREFIX = 'library://';
 
+// Shared across service instances: Search creates a new service each time it
+// is opened, and the session cache must survive leaving the section.
+const sharedCollectionCache = new Map<string, MusicAssistantCollectionResult>();
+const collectionCacheGenerations = new Map<string, number>();
+let collectionCacheEpoch = 0;
+
 export class MusicAssistantService {
   private readonly hass: HomeAssistant;
+  private readonly collectionCache = sharedCollectionCache;
 
   constructor(hass: HomeAssistant) {
     this.hass = hass;
@@ -469,15 +477,46 @@ export class MusicAssistantService {
   /**
    * Get collection items based on media type
    */
-  async getCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): Promise<SearchResultItem[]> {
+  clearCollectionCache(): void {
+    this.collectionCache?.clear();
+    // Invalidate writes from requests still in flight.
+    collectionCacheEpoch++;
+    collectionCacheGenerations.clear();
+  }
+
+  getCachedCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): MusicAssistantCollectionResult | undefined {
+    return this.collectionCache?.get(`${massQueueConfigEntryId}|${mediaType}|${uri}`);
+  }
+
+  async getCollectionItems(
+    uri: string,
+    mediaType: MusicAssistantMediaType,
+    massQueueConfigEntryId: string,
+    refresh = false,
+  ): Promise<MusicAssistantCollectionResult> {
+    const cacheKey = `${massQueueConfigEntryId}|${mediaType}|${uri}`;
+    const cached = mediaType === 'podcast' ? undefined : this.collectionCache?.get(cacheKey);
+    if (cached && !refresh) {
+      return cached;
+    }
+    const generation = (collectionCacheGenerations.get(cacheKey) ?? 0) + 1;
+    collectionCacheGenerations.set(cacheKey, generation);
+    const epoch = collectionCacheEpoch;
     const identity = mediaType === 'artist' ? getMusicAssistantItemIdentity(uri, mediaType) : undefined;
+    let result: MusicAssistantCollectionResult | undefined;
     if (identity && (identity.provider === 'spotify' || identity.provider.startsWith('spotify--'))) {
       const tracks = await getSpotifyArtistTracks((data) => this.sendMassCommand(massQueueConfigEntryId, SPOTIFY_ARTIST_TRACKS_COMMAND, data, true), identity);
       if (tracks) {
-        return this.transformResults({ tracks }, 'track');
+        result = { items: this.transformResults({ tracks }, 'track'), truncated: false };
       }
     }
-    return getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
+    result ??= await getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
+    // Only the latest request for this key may populate the cache, so a slow
+    // older response cannot overwrite a newer one.
+    if (mediaType !== 'podcast' && epoch === collectionCacheEpoch && collectionCacheGenerations.get(cacheKey) === generation) {
+      this.collectionCache?.set(cacheKey, result);
+    }
+    return result;
   }
 
   private async findRelatedEntityId(mediaPlayer: MediaPlayer, entityType: string, namePart: string): Promise<string | undefined> {

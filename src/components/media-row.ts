@@ -26,6 +26,7 @@ class MediaRow extends LitElement {
   @property({ type: Boolean }) twoLine = false;
   @property({ type: Boolean }) showItemControls = false;
   @property({ type: Boolean }) showDragHandle = false;
+  @property({ type: Boolean }) reserveDragHandleSpace = false;
   @property({ type: Boolean }) canPlayNext = false;
   @property({ type: Boolean }) canDelete = false;
   @property({ type: Boolean }) canMoveUp = false;
@@ -54,6 +55,13 @@ class MediaRow extends LitElement {
       '--secondary-text-color': textColor,
       '--queue-item-text-color': textColor,
       '--row-height': listItemHeight ? `${listItemHeight}rem` : this.twoLine ? '3.5rem' : undefined,
+      // The drag offset goes on the inner frame, not the host element:
+      // in a virtualized list the virtualizer positions the host with
+      // its own transform, and overriding it would make the dragged
+      // row jump to the top of the list.
+      transform: this.dragOffsetY !== null ? `translateY(${this.dragOffsetY}px)` : undefined,
+      position: this.dragOffsetY !== null ? 'relative' : undefined,
+      zIndex: this.dragOffsetY !== null ? '2' : undefined,
     });
     const parsedTitle = this.twoLine && this.subtitle === undefined ? parseQueueTitle(this.item.title) : null;
     const hasBadges = this.showFavoriteBadge || this.showLibraryBadge || this.isFavorite !== null || this.isInLibrary !== null;
@@ -87,7 +95,9 @@ class MediaRow extends LitElement {
               >
                 <ha-svg-icon .path=${mdiDragVertical}></ha-svg-icon>
               </div>`
-            : nothing
+            : this.reserveDragHandleSpace
+              ? html`<div class="drag-handle-placeholder" aria-hidden="true"></div>`
+              : nothing
         }
         ${
           this.showCheckbox
@@ -287,13 +297,6 @@ class MediaRow extends LitElement {
     }
   }
 
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.style.transform = '';
-    this.style.zIndex = '';
-    this.style.position = '';
-  }
-
   protected async firstUpdated(_changedProperties: PropertyValues) {
     super.firstUpdated(_changedProperties);
     await this.scrollToSelected(_changedProperties);
@@ -302,17 +305,6 @@ class MediaRow extends LitElement {
   protected async updated(_changedProperties: PropertyValues) {
     super.updated(_changedProperties);
     await this.scrollToSelected(_changedProperties);
-    if (_changedProperties.has('dragOffsetY')) {
-      if (this.dragOffsetY !== null) {
-        this.style.transform = `translateY(${this.dragOffsetY}px)`;
-        this.style.zIndex = '2';
-        this.style.position = 'relative';
-      } else {
-        this.style.transform = '';
-        this.style.zIndex = '';
-        this.style.position = '';
-      }
-    }
   }
 
   private async scrollToSelected(changedProperties: PropertyValues) {
@@ -342,6 +334,8 @@ class MediaRow extends LitElement {
         .row-frame {
           display: flex;
           align-items: center;
+          min-width: 0;
+          box-sizing: border-box;
           /* Bound the row height here as well: in Safari/iOS the list
              button's own sizing can still win over the variables below,
              making rows roughly twice as tall (issue #896). */
@@ -375,8 +369,25 @@ class MediaRow extends LitElement {
           padding-block: 0;
         }
 
+        /* Hover spans the whole row frame, like the current-row
+           highlight. The list button's own hover ripple only covers
+           the button, so it stopped before the row controls; turn
+           that layer off and let the frame carry the hover. */
+        .row-frame:hover {
+          background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+        }
+
+        ha-list-item-button {
+          --ha-ripple-hover-opacity: 0;
+          --md-ripple-hover-opacity: 0;
+        }
+
         .current {
           background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+        }
+
+        .row-frame.current:hover {
+          background: color-mix(in srgb, var(--primary-color) 16%, transparent);
         }
 
         .dragging {
@@ -425,6 +436,14 @@ class MediaRow extends LitElement {
           touch-action: none;
           user-select: none;
           -webkit-user-select: none;
+        }
+
+        /* Played and current rows have no drag handle; reserve its
+           width so their thumbnail lines up with upcoming rows and
+           the current-row highlight spans the same inset. */
+        .drag-handle-placeholder {
+          width: 32px;
+          flex-shrink: 0;
         }
 
         .drag-handle ha-svg-icon {
@@ -554,6 +573,7 @@ class MediaRow extends LitElement {
           font-size: calc(var(--sonos-font-size, 1rem) * 1.1);
           align-self: center;
           flex: 1;
+          min-width: 0;
         }
 
         .meta-content {

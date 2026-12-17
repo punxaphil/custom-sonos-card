@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import Store from '../../src/model/store';
 import { MusicAssistantService } from '../../src/services/music-assistant-service';
 import { SearchBrowseView } from '../../src/sections/search/search-browse-view';
-import { SearchResultItem } from '../../src/sections/search/search.types';
+import { MusicAssistantCollectionResult, SearchResultItem } from '../../src/sections/search/search.types';
 import '../../src/sections/search/search-browse-view';
 
 const PODCAST_A: SearchResultItem = { title: 'Podcast A', uri: 'library://podcast/1', mediaType: 'podcast' };
@@ -23,14 +23,14 @@ describe('collection request navigation', () => {
     ['failure', true],
   ] as const)('ignores stale %s when the active request has completed: %s', async (outcome, activeCompleted) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    let resolveA!: (items: SearchResultItem[]) => void;
+    let resolveA!: (result: MusicAssistantCollectionResult) => void;
     let rejectA!: (error: Error) => void;
-    let resolveB!: (items: SearchResultItem[]) => void;
-    const pendingA = new Promise<SearchResultItem[]>((resolve, reject) => {
+    let resolveB!: (result: MusicAssistantCollectionResult) => void;
+    const pendingA = new Promise<MusicAssistantCollectionResult>((resolve, reject) => {
       resolveA = resolve;
       rejectA = reject;
     });
-    const pendingB = new Promise<SearchResultItem[]>((resolve) => {
+    const pendingB = new Promise<MusicAssistantCollectionResult>((resolve) => {
       resolveB = resolve;
     });
     const service: MusicAssistantService = Object.create(MusicAssistantService.prototype);
@@ -51,12 +51,12 @@ describe('collection request navigation', () => {
     await element.updateComplete;
     expect(getItems).toHaveBeenCalledTimes(2);
     if (activeCompleted) {
-      resolveB([EPISODE_B]);
+      resolveB({ items: [EPISODE_B], truncated: false });
       await pendingB;
       await element.updateComplete;
     }
     if (outcome === 'success') {
-      resolveA([EPISODE_A]);
+      resolveA({ items: [EPISODE_A], truncated: false });
     } else {
       rejectA(new Error('Stale failure'));
     }
@@ -66,7 +66,7 @@ describe('collection request navigation', () => {
     expect(element.shadowRoot!.querySelectorAll('sonos-media-row')).toHaveLength(activeCompleted ? 1 : 0);
     expect(element.shadowRoot!.textContent).not.toContain('Stale failure');
     if (!activeCompleted) {
-      resolveB([EPISODE_B]);
+      resolveB({ items: [EPISODE_B], truncated: false });
       await pendingB;
       await element.updateComplete;
     }

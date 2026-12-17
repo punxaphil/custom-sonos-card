@@ -67,6 +67,10 @@ it('sets row sizing variables on the list item button itself, not an ancestor', 
   const partRule = cssText.match(/ha-list-item-button::part\(base\)\s*\{[^}]*\}/)?.[0] ?? '';
   expect(partRule).toContain('min-height: var(--ha-row-item-min-height)');
   expect(partRule).toContain('padding-block: 0');
+  // Hover is carried by the full-width row frame, not the list
+  // button's ripple, which stopped before the row controls.
+  expect(cssText.match(/\.row-frame:hover\s*\{[^}]*\}/)?.[0] ?? '').toContain('background:');
+  expect(cssText).toContain('--ha-ripple-hover-opacity: 0');
 });
 
 it('greys out already-played queue items', async () => {

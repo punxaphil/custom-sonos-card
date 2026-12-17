@@ -1,6 +1,7 @@
 import { css, html, LitElement, PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import '../../upstream/resources/virtualizer';
 import Store from '../../model/store';
 import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent } from '../../utils/utils';
@@ -20,6 +21,7 @@ export class SearchBrowseView extends LitElement {
   @state() private browseResults: SearchResultItem[] = [];
   @state() private browseLoading = false;
   @state() private browseError: string | null = null;
+  @state() private browseTruncated = false;
   private browseRequestId = 0;
 
   protected willUpdate(changedProperties: PropertyValues): void {
@@ -69,48 +71,82 @@ export class SearchBrowseView extends LitElement {
         <span class="browse-title" title=${this.item.title}>${this.item.title}</span>
         <sonos-icon-button .path=${typeIcon} disabled class="type-indicator"></sonos-icon-button>
       </div>
-      <div class="loading" ?hidden=${!this.browseLoading || this.browseResults.length > 0}><ha-spinner></ha-spinner></div>
+      <div class="loading skeleton" ?hidden=${!this.browseLoading || this.browseResults.length > 0} aria-hidden="true">
+        ${Array.from(
+          { length: 8 },
+          () =>
+            html`<div class="skeleton-row">
+              <div class="skeleton-thumb"></div>
+              <div class="skeleton-line"></div>
+            </div>`,
+        )}
+      </div>
       <div class="no-results" ?hidden=${!this.browseError}>${this.browseError}</div>
       <div class="no-results" ?hidden=${this.browseLoading || !!this.browseError || this.browseResults.length > 0}>No items found</div>
-      <div class="list" ?hidden=${this.browseResults.length === 0}>
-        <ha-list-base>
-          ${repeat(
-            this.browseResults,
-            (browseItem) => browseItem.uri,
-            (browseItem, index) => {
-              const mediaPlayerItem = toMediaPlayerItem(browseItem);
-              const twoLine = this.store.config.search?.twoLineItems ?? false;
-              return html`
-                <sonos-media-row
-                  @click=${() => this.onBrowseItemClick(index)}
-                  .item=${twoLine ? { ...mediaPlayerItem, title: browseItem.title } : mediaPlayerItem}
-                  .twoLine=${twoLine}
-                  .subtitle=${browseItem.subtitle ?? ''}
-                  .providerLabel=${this.store.config.search?.showProvider ? providerLabel(browseItem.displayProvider ?? browseItem.provider) : undefined}
-                  .store=${this.store}
-                ></sonos-media-row>
-              `;
-            },
-          )}
-        </ha-list-base>
-      </div>
+      <ha-list-base class="list" ?hidden=${this.browseResults.length === 0} @keydown=${this.handleListKeydown}>
+        ${
+          this.browseResults.length > 100
+            ? html`<sonos-lit-virtualizer scroller .items=${this.browseResults} .renderItem=${this.renderBrowseItem}></sonos-lit-virtualizer>`
+            : repeat(this.browseResults, (browseItem) => browseItem.uri, this.renderBrowseItem)
+        }
+      </ha-list-base>
+      <div class="truncated" ?hidden=${!this.browseTruncated}>Showing the first ${this.browseResults.length} tracks</div>
     `;
   }
+
+  private renderBrowseItem = (browseItem: SearchResultItem, index: number) => {
+    const mediaPlayerItem = toMediaPlayerItem(browseItem);
+    const twoLine = this.store.config.search?.twoLineItems ?? false;
+    return html`
+      <sonos-media-row
+        tabindex="-1"
+        @click=${() => this.onBrowseItemClick(index)}
+        .item=${twoLine ? { ...mediaPlayerItem, title: browseItem.title } : mediaPlayerItem}
+        .twoLine=${twoLine}
+        .subtitle=${browseItem.subtitle ?? ''}
+        .providerLabel=${this.store.config.search?.showProvider ? providerLabel(browseItem.displayProvider ?? browseItem.provider) : undefined}
+        .store=${this.store}
+      ></sonos-media-row>
+    `;
+  };
+
+  private handleListKeydown = (e: KeyboardEvent) => {
+    // ha-list-base Home/End only sees mounted rows; in the virtualized list
+    // that stops at the overscan window. Navigate by logical index instead.
+    if ((e.key !== 'Home' && e.key !== 'End') || this.browseResults.length <= 100) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const index = e.key === 'Home' ? 0 : this.browseResults.length - 1;
+    const virtualizer = this.shadowRoot?.querySelector('sonos-lit-virtualizer') as
+      (HTMLElement & { element?: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void } }) | null;
+    virtualizer?.element?.(index)?.scrollIntoView({ block: 'nearest' });
+    requestAnimationFrame(() => {
+      const rows = this.shadowRoot?.querySelectorAll<HTMLElement>('sonos-media-row');
+      rows?.[e.key === 'Home' ? 0 : rows.length - 1]?.focus();
+    });
+  };
 
   private async loadCollection() {
     const requestId = ++this.browseRequestId;
     const item = this.item!;
-    this.browseLoading = true;
-    this.browseResults = [];
+    const cached = this.musicAssistantService.getCachedCollectionItems?.(item.uri, item.mediaType, this.massQueueConfigEntryId);
+    this.browseLoading = !cached;
+    this.browseResults = cached?.items ?? [];
+    this.browseTruncated = cached?.truncated ?? false;
     this.browseError = null;
     try {
-      const results = await this.musicAssistantService.getCollectionItems(item.uri, item.mediaType, this.massQueueConfigEntryId);
+      const results = await (cached
+        ? this.musicAssistantService.getCollectionItems(item.uri, item.mediaType, this.massQueueConfigEntryId, true)
+        : this.musicAssistantService.getCollectionItems(item.uri, item.mediaType, this.massQueueConfigEntryId));
       if (requestId === this.browseRequestId) {
-        this.browseResults = results;
+        this.browseResults = results.items;
+        this.browseTruncated = results.truncated;
       }
     } catch (e) {
       console.error('Failed to browse collection:', e);
-      if (requestId === this.browseRequestId) {
+      if (requestId === this.browseRequestId && this.browseResults.length === 0) {
         this.browseError = e instanceof Error ? e.message : 'Failed to browse collection';
       }
     } finally {
@@ -184,10 +220,50 @@ export class SearchBrowseView extends LitElement {
           opacity: 0.4;
           pointer-events: none;
         }
-        .loading {
+        .skeleton {
+          flex: 1;
+          min-height: 0;
+          overflow: hidden;
+          padding: 0.25rem;
+        }
+        .skeleton-row {
           display: flex;
-          justify-content: center;
-          padding: 2rem;
+          align-items: center;
+          gap: 0.75rem;
+          height: 3.5rem;
+        }
+        .skeleton-thumb {
+          width: 2.5rem;
+          height: 2.5rem;
+          border-radius: 0.25rem;
+          background: var(--secondary-background-color);
+          flex: none;
+        }
+        .skeleton-line {
+          height: 0.9rem;
+          width: 55%;
+          border-radius: 0.25rem;
+          background: var(--secondary-background-color);
+        }
+        .truncated {
+          text-align: center;
+          padding: 0.5rem;
+          color: var(--secondary-text-color);
+          font-size: 0.85rem;
+        }
+        sonos-lit-virtualizer {
+          display: block;
+          width: 100%;
+          height: 100%;
+          overflow-y: auto;
+          overflow-x: hidden;
+        }
+        /* Virtualized rows are positioned absolutely without a
+           width; keep them full width so titles truncate instead
+           of pushing content out of the card. */
+        sonos-media-row {
+          width: 100%;
+          box-sizing: border-box;
         }
         .no-results {
           text-align: center;
@@ -199,6 +275,11 @@ export class SearchBrowseView extends LitElement {
           overflow-x: hidden;
           flex: 1;
           min-height: 0;
+        }
+        /* ha-list-base wraps the slot in an auto-height base part; give it a
+           definite height so the virtualizer fills the browse pane. */
+        .list::part(base) {
+          height: 100%;
         }
       `,
     ];

@@ -128,7 +128,7 @@ describe('podcast search navigation', () => {
   it('renders episodes and plays the clicked episode through the existing media control service', async () => {
     const store = createStore();
     const service: MusicAssistantService = Object.create(MusicAssistantService.prototype);
-    vi.spyOn(service, 'getCollectionItems').mockResolvedValue([EPISODE]);
+    vi.spyOn(service, 'getCollectionItems').mockResolvedValue({ items: [EPISODE], truncated: false });
     store.mediaControlService = Object.create(null);
     store.mediaControlService.playMedia = vi.fn();
     const element = document.createElement('sonos-search-browse-view') as SearchBrowseView;
