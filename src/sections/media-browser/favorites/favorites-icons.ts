@@ -45,6 +45,7 @@ export class FavoritesIcons extends LitElement {
             <div style=${this.buttonStyle(mediaBrowserConfig.itemsPerRow || 4)}>
               ${renderMediaGridCard({
                 item,
+                boxed: !!(options.twoLineItems || options.showProvider),
                 onClick: () => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item)),
                 thumbnailContent: item.thumbnail
                   ? html`<div class="image" style=${imageStyle}></div>`

@@ -23,6 +23,24 @@ export const mediaGridCardStyles = css`
     overflow: hidden;
   }
 
+  /* Two-line/provider grid items match the search grid tile: a dark box
+     (secondary background) behind image and text, primary-colored title. */
+  .child.boxed ha-card {
+    background: var(--secondary-background-color);
+    border: none;
+    border-radius: 8px;
+    box-shadow: none;
+  }
+
+  .child.boxed .title {
+    color: var(--primary-text-color);
+    font-size: calc(var(--sonos-font-size, 1rem) * 0.85);
+  }
+
+  .child.boxed .browse-subtitle {
+    font-size: calc(var(--sonos-font-size, 1rem) * 0.75);
+  }
+
   .child ha-card .thumbnail {
     width: 100%;
     position: relative;
@@ -108,10 +126,11 @@ export function renderMediaGridCard(params: {
   actionContent?: TemplateResult;
   titleContent?: TemplateResult | typeof nothing;
   cardStyle?: string;
+  boxed?: boolean;
 }) {
-  const { item, onClick, thumbnailContent, actionContent = nothing, titleContent, cardStyle } = params;
+  const { item, onClick, thumbnailContent, actionContent = nothing, titleContent, cardStyle, boxed } = params;
   return html`
-    <div class="child" .item=${item} @click=${onClick}>
+    <div class="child ${boxed ? 'boxed' : ''}" .item=${item} @click=${onClick}>
       <ha-card outlined style=${cardStyle ?? ''}>
         <div class="thumbnail">${thumbnailContent} ${actionContent}</div>
         ${titleContent !== undefined ? titleContent : html`<div class="title">${item.title}</div>`}
