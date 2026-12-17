@@ -56,9 +56,9 @@ it('back from a favorite opened via Favorites returns to Favorites, not the brow
   el.addEventListener('go-to-favorites', () => (wentToFavorites = true));
 
   el.navigateToFavorite({ title: 'My Playlist', media_content_id: 'pl1', media_content_type: 'playlist' } as never);
-  expect(el.navigateIds).toHaveLength(2);
-  expect(el.navigateIds[0].media_content_id).toBeUndefined();
-  expect(el.navigateIds[1].media_content_id).toBe('pl1');
+  // No root parent entry: fetching it only competed with the favorite (#923).
+  expect(el.navigateIds).toHaveLength(1);
+  expect(el.navigateIds[0].media_content_id).toBe('pl1');
 
   // Drill one level deeper, as media-browsed would report it.
   const browse = el.shadowRoot!.querySelector('sonos-ha-media-player-browse')!;
@@ -68,13 +68,13 @@ it('back from a favorite opened via Favorites returns to Favorites, not the brow
     }),
   );
   await tick(el);
-  expect(el.navigateIds).toHaveLength(3);
+  expect(el.navigateIds).toHaveLength(2);
 
   const back = () => (el.shadowRoot!.querySelector('.header sonos-icon-button') as HTMLElement).click();
   back();
   await tick(el);
   // Still inside the favorite; back pops one level.
-  expect(el.navigateIds.map((id) => id.media_content_id)).toEqual([undefined, 'pl1']);
+  expect(el.navigateIds.map((id) => id.media_content_id)).toEqual(['pl1']);
   expect(wentToFavorites).toBe(false);
   back();
   await tick(el);
@@ -93,7 +93,7 @@ it('header entry after a favorite visit shows the main browser, not the album', 
   await tick(el);
 
   let browser = await openFavorite(el);
-  expect(browser.navigateIds.map((id) => id.media_content_id)).toEqual([undefined, 'pl1']);
+  expect(browser.navigateIds.map((id) => id.media_content_id)).toEqual(['pl1']);
 
   // Back at the favorite returns straight to Favorites.
   const back = () => (browser.shadowRoot!.querySelector('.header sonos-icon-button') as HTMLElement).click();
@@ -119,7 +119,7 @@ it('favorite, then Favorites star, then Browse Media does not reopen the favorit
   await tick(el);
 
   let browser = await openFavorite(el);
-  expect(browser.navigateIds.map((id) => id.media_content_id)).toEqual([undefined, 'pl1']);
+  expect(browser.navigateIds.map((id) => id.media_content_id)).toEqual(['pl1']);
 
   // Leave via the Favorites star in the browser header.
   const star = browser.shadowRoot!.querySelector('sonos-icon-button[title="Favorites"]') as HTMLElement;
@@ -174,4 +174,32 @@ it('shows the Music Assistant header heart and enables row hearts inside an open
   const titles = [...el.shadowRoot!.querySelectorAll('sonos-icon-button')].map((b) => b.getAttribute('title'));
   expect(titles).toContain('Remove from favorites');
   expect((browse as unknown as { showFavorites: boolean }).showFavorites).toBe(true);
+});
+
+it('opening a favorite navigates once, not twice (#923)', async () => {
+  const config = { mediaBrowser: { favorites: { expandOnTap: true } } };
+  const el = document.createElement('sonos-media-browser') as MediaBrowser;
+  el.store = mockStore(config) as never;
+  document.body.append(el);
+  await tick(el);
+
+  let navigations = 0;
+  const original = MediaBrowserBrowser.prototype.navigateToFavorite;
+  MediaBrowserBrowser.prototype.navigateToFavorite = function (item: never) {
+    navigations++;
+    return original.call(this, item);
+  };
+  try {
+    const browser = await openFavorite(el);
+    await tick(el);
+    expect(browser.navigateIds.map((id) => id.media_content_id)).toEqual(['pl1']);
+    expect(navigations).toBe(1);
+    // A repeat navigation to the favorite already shown is a no-op and
+    // keeps the same navigateIds array, so nothing refetches.
+    const before = browser.navigateIds;
+    browser.navigateToFavorite({ title: 'My Playlist', media_content_id: 'pl1', media_content_type: 'playlist' } as never);
+    expect(browser.navigateIds).toBe(before);
+  } finally {
+    MediaBrowserBrowser.prototype.navigateToFavorite = original;
+  }
 });
