@@ -128,7 +128,7 @@ describe('Music Assistant podcasts', () => {
       response: { tracks: [{ media_title: 'Song', media_artist: 'Artist', media_album_name: 'Album', media_content_id: 'library://track/1' }] },
     });
     expect(await service.getCollectionItems('library://album/1', 'album', 'queue-entry')).toEqual({
-      items: [{ title: 'Artist - Song', subtitle: 'Album', uri: 'library://track/1', mediaType: 'track', imageUrl: undefined, favorite: undefined }],
+      items: [{ title: 'Artist - Song', subtitle: 'Album', uri: 'library://track/1', mediaType: 'track', imageUrl: undefined, favorite: false }],
       truncated: false,
     });
     expect(callWS).toHaveBeenCalledWith(expect.objectContaining({ service: 'get_album_tracks' }));
@@ -277,6 +277,42 @@ describe('Music Assistant podcasts', () => {
 
     const otherInstance = new MusicAssistantService(hass);
     expect(otherInstance.getCachedCollectionItems('library://playlist/race', 'playlist', 'queue-entry')).toEqual(fresh);
+  });
+
+  it('shows an unfilled heart for search results Music Assistant reports with favorite: null', async () => {
+    callWS.mockResolvedValue({
+      response: {
+        playlists: [
+          { name: 'Värdig Sommar', uri: 'library://playlist/42', item_id: '42', provider: 'library', favorite: null },
+          { name: 'Provider playlist', uri: 'spotify--x://playlist/abc', item_id: 'abc', provider: 'spotify--x', favorite: null },
+          { name: 'Favourite playlist', uri: 'library://playlist/7', item_id: '7', provider: 'library', favorite: true },
+        ],
+      },
+    });
+
+    const results = await service.search('mass-entry', 'Sommar', 'playlist');
+    expect(results.map((item) => item.favorite)).toEqual([false, false, true]);
+  });
+
+  it('returns favourite uris per media type for the media browser hearts', async () => {
+    callWS.mockImplementation(async (request) => ({
+      response: {
+        items:
+          request.service_data.media_type === 'playlist'
+            ? [{ name: 'Sommar', uri: 'library://playlist/100' }]
+            : request.service_data.media_type === 'album'
+              ? [{ name: 'Album', uri: 'library://album/2' }]
+              : [],
+      },
+    }));
+
+    expect(await service.getFavoriteUris('mass-entry', ['playlist', 'album'])).toEqual(new Set(['library://playlist/100', 'library://album/2']));
+    expect(callWS).toHaveBeenCalledWith(
+      expect.objectContaining({
+        service: 'get_library',
+        service_data: { config_entry_id: 'mass-entry', favorite: true, media_type: 'playlist', limit: 0 },
+      }),
+    );
   });
 
   it.each([PODCAST_URI, EPISODE_URI])('plays %s through the existing Music Assistant playback action', async (uri) => {

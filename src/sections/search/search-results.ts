@@ -16,6 +16,7 @@ import { OperationProgress } from '../../types';
 import type { EnqueueMode } from '../../types';
 import type { PlayMenuAction } from '../../types';
 import { MusicAssistantService } from '../../services/music-assistant-service';
+import { mdiHeart, mdiHeartOutline } from '@mdi/js';
 
 export class SearchResults extends LitElement {
   @property({ attribute: false }) store!: Store;
@@ -137,6 +138,23 @@ export class SearchResults extends LitElement {
                         ></ha-checkbox>`
                       : ''
                   }
+                  <button
+                    type="button"
+                    class="grid-favorite ${item.favorite ? 'is-favorite' : ''}"
+                    aria-label="Favorite"
+                    aria-pressed=${!!item.favorite}
+                    ?disabled=${this.operationRunning || this.favoriteLoadingIndices.has(index)}
+                    @click=${(e: Event) => {
+                      e.stopPropagation();
+                      this.toggleItemState(index, 'favorite');
+                    }}
+                  >
+                    ${
+                      this.favoriteLoadingIndices.has(index)
+                        ? html`<ha-circular-progress indeterminate size="tiny"></ha-circular-progress>`
+                        : html`<ha-svg-icon .path=${item.favorite ? mdiHeart : mdiHeartOutline}></ha-svg-icon>`
+                    }
+                  </button>
                   ${
                     item.imageUrl
                       ? html`<img class="grid-img" src="${item.imageUrl}" alt="${item.title}" loading="lazy" />`
@@ -330,6 +348,35 @@ export class SearchResults extends LitElement {
           left: 4px;
           z-index: 1;
           --mdc-checkbox-unchecked-color: var(--secondary-text-color);
+        }
+        .grid-favorite {
+          position: absolute;
+          top: 4px;
+          right: 4px;
+          z-index: 1;
+          width: 28px;
+          height: 28px;
+          border: 0;
+          border-radius: 50%;
+          padding: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          color: var(--primary-text-color);
+          background: color-mix(in srgb, var(--card-background-color) 70%, transparent);
+        }
+        .grid-favorite ha-svg-icon {
+          width: 18px;
+          height: 18px;
+          opacity: 0.75;
+        }
+        .grid-favorite.is-favorite ha-svg-icon {
+          color: var(--primary-color, #03a9f4);
+          opacity: 1;
+        }
+        .grid-favorite:disabled {
+          cursor: default;
         }
         .grid-img {
           width: 100%;

@@ -12,7 +12,7 @@ export interface MusicAssistantCollectionItem {
   media_image?: string | null;
   media_artist?: string;
   media_album_name?: string;
-  favorite?: boolean;
+  favorite?: boolean | null;
   release_date?: string | null;
 }
 
@@ -57,8 +57,8 @@ export interface MusicAssistantSearchResult {
   name: string;
   uri: string;
   version?: string;
-  favorite?: boolean;
-  in_library?: boolean;
+  favorite?: boolean | null;
+  in_library?: boolean | null;
   image?:
     | string
     | {

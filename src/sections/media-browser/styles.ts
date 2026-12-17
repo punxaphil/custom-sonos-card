@@ -59,6 +59,9 @@ export const mediaBrowserStyles = css`
   sonos-icon-button.shortcut-active {
     color: var(--primary-color);
   }
+  sonos-icon-button.favorite-active {
+    color: var(--primary-color);
+  }
   .play-all-warning {
     padding: 8px 12px;
     background: var(--warning-color, #ffa726);

@@ -5,10 +5,10 @@ import '../../upstream/resources/virtualizer';
 import Store from '../../model/store';
 import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent } from '../../utils/utils';
-import { toMediaPlayerItem, getMediaTypeIcon, providerLabel } from './search-utils';
+import { toMediaPlayerItem, getMediaTypeIcon, providerLabel, toggleMassItemProperty } from './search-utils';
 import '../../components/media-row';
 import '../../components/icon-button';
-import { mdiAccessPoint, mdiArrowLeft, mdiPlay, mdiPlayBoxMultiple, mdiPlaylistPlus, mdiSkipNext, mdiSkipNextCircle } from '@mdi/js';
+import { mdiAccessPoint, mdiArrowLeft, mdiHeart, mdiHeartOutline, mdiPlay, mdiPlayBoxMultiple, mdiPlaylistPlus, mdiSkipNext, mdiSkipNextCircle } from '@mdi/js';
 import { SearchResultItem } from './search.types';
 import type { EnqueueMode } from '../../types';
 import type { MusicAssistantService } from '../../services/music-assistant-service';
@@ -22,10 +22,14 @@ export class SearchBrowseView extends LitElement {
   @state() private browseLoading = false;
   @state() private browseError: string | null = null;
   @state() private browseTruncated = false;
+  @state() private favoriteLoadingIndices = new Set<number>();
+  @state() private headerFavorite: boolean | null = null;
+  @state() private headerFavoriteLoading = false;
   private browseRequestId = 0;
 
   protected willUpdate(changedProperties: PropertyValues): void {
     if (changedProperties.has('item') && this.item) {
+      this.headerFavorite = null;
       this.loadCollection();
     } else if (changedProperties.has('item')) {
       this.browseRequestId++;
@@ -69,6 +73,13 @@ export class SearchBrowseView extends LitElement {
           </ha-dropdown-item>
         </ha-dropdown>
         <span class="browse-title" title=${this.item.title}>${this.item.title}</span>
+        <sonos-icon-button
+          class="header-favorite ${this.isHeaderFavorite ? 'is-favorite' : ''}"
+          .path=${this.isHeaderFavorite ? mdiHeart : mdiHeartOutline}
+          ?disabled=${this.headerFavoriteLoading || !this.massQueueConfigEntryId}
+          title=${this.isHeaderFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          @click=${this.toggleHeaderFavorite}
+        ></sonos-icon-button>
         <sonos-icon-button .path=${typeIcon} disabled class="type-indicator"></sonos-icon-button>
       </div>
       <div class="loading skeleton" ?hidden=${!this.browseLoading || this.browseResults.length > 0} aria-hidden="true">
@@ -105,6 +116,9 @@ export class SearchBrowseView extends LitElement {
         .twoLine=${twoLine}
         .subtitle=${browseItem.subtitle ?? ''}
         .providerLabel=${this.store.config.search?.showProvider ? providerLabel(browseItem.displayProvider ?? browseItem.provider) : undefined}
+        .isFavorite=${browseItem.mediaType === 'podcast_episode' ? null : (browseItem.favorite ?? false)}
+        .favoriteLoading=${this.favoriteLoadingIndices.has(index)}
+        @favorite-toggle=${() => this.toggleBrowseItemFavorite(index)}
         .store=${this.store}
       ></sonos-media-row>
     `;
@@ -127,6 +141,52 @@ export class SearchBrowseView extends LitElement {
       rows?.[e.key === 'Home' ? 0 : rows.length - 1]?.focus();
     });
   };
+
+  private get isHeaderFavorite(): boolean {
+    return this.headerFavorite ?? this.item?.favorite ?? false;
+  }
+
+  private toggleHeaderFavorite = async () => {
+    if (!this.item || this.headerFavoriteLoading || !this.massQueueConfigEntryId) {
+      return;
+    }
+    const item = { ...this.item, favorite: this.isHeaderFavorite };
+    this.headerFavoriteLoading = true;
+    try {
+      if (await toggleMassItemProperty(this.musicAssistantService, this.massQueueConfigEntryId, item, 'favorite')) {
+        const favorite = !item.favorite;
+        // The user may have opened another collection meanwhile; only
+        // the still-current header gets the local override.
+        if (this.item?.uri === item.uri) {
+          this.headerFavorite = favorite;
+        }
+        this.dispatchEvent(customEvent('favorite-updated', { uri: item.uri, favorite }));
+      }
+    } finally {
+      this.headerFavoriteLoading = false;
+    }
+  };
+
+  private async toggleBrowseItemFavorite(index: number) {
+    const browseItem = this.browseResults[index];
+    if (!browseItem || this.favoriteLoadingIndices.has(index) || !this.massQueueConfigEntryId) {
+      return;
+    }
+    this.favoriteLoadingIndices = new Set(this.favoriteLoadingIndices).add(index);
+    try {
+      if (await toggleMassItemProperty(this.musicAssistantService, this.massQueueConfigEntryId, browseItem, 'favorite')) {
+        // Apply by uri to the current rows: the user may have opened
+        // another collection while the request was in flight, and the
+        // saved index would then point at an unrelated row.
+        const favorite = !(browseItem.favorite ?? false);
+        this.browseResults = this.browseResults.map((row) => (row.uri === browseItem.uri ? { ...row, favorite } : row));
+      }
+    } finally {
+      const next = new Set(this.favoriteLoadingIndices);
+      next.delete(index);
+      this.favoriteLoadingIndices = next;
+    }
+  }
 
   private async loadCollection() {
     const requestId = ++this.browseRequestId;
@@ -215,6 +275,14 @@ export class SearchBrowseView extends LitElement {
           white-space: nowrap;
           font-size: 1rem;
           font-weight: 500;
+        }
+        .header-favorite {
+          --icon-button-size: 2.5rem;
+          --icon-size: 1.5rem;
+          flex-shrink: 0;
+        }
+        .header-favorite.is-favorite {
+          color: var(--primary-color, #03a9f4);
         }
         .type-indicator {
           opacity: 0.4;

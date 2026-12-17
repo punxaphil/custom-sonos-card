@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { grid } from '@lit-labs/virtualizer/layouts/grid.js';
 
-import { mdiArrowUpRight, mdiKeyboard, mdiPlay, mdiPlus } from '@mdi/js';
+import { mdiArrowUpRight, mdiHeart, mdiHeartOutline, mdiKeyboard, mdiPlay, mdiPlus } from '@mdi/js';
 import type { CSSResultGroup, PropertyValues, TemplateResult } from 'lit';
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, eventOptions, property, query, state } from 'lit/decorators.js';
@@ -23,6 +23,7 @@ import type { HomeAssistant } from 'custom-card-helpers';
 import { brandsUrl, extractDomainFromBrandUrl, isBrandUrl } from './util/brands-url';
 import { documentationUrl } from './util/documentation-url';
 import { browseItemDisplay, filterOutIgnoredMediaSources, getGridItemSize, stopListActivation } from '../utils/media-browse-utils';
+import { getMusicAssistantFavoriteMediaType } from '../utils/music-assistant-uri';
 import { mediaGridCardStyles, renderMediaGridCard } from '../sections/media-browser/utils';
 // HA components are available at runtime - no need to import
 import type { ManualMediaPickedEvent } from './ha-browse-media-manual';
@@ -91,6 +92,15 @@ export class HaMediaPlayerBrowse extends LitElement {
   @property({ attribute: false }) public twoLineItems = false;
 
   @property({ attribute: false }) public showProvider = false;
+
+  // Music Assistant favourite hearts on browse items. Only set by the
+  // card when the player is a Music Assistant player; Sonos and other
+  // browse sources have no Music Assistant favourite to toggle.
+  @property({ attribute: false }) public showFavorites = false;
+
+  @property({ attribute: false }) public favoriteUris: Set<string> = new Set();
+
+  @property({ attribute: false }) public favoriteLoadingUris: Set<string> = new Set();
 
   @property({ attribute: false }) public contentIdHelper?: string;
 
@@ -603,17 +613,22 @@ export class HaMediaPlayerBrowse extends LitElement {
               ></ha-svg-icon>
             </div>
           `,
-      actionContent: child.can_play
-        ? html`
-            <ha-icon-button
-              class="play ${classMap({ can_expand: child.can_expand })}"
-              .item=${child}
-              .label=${this.hass.localize(`ui.components.media-browser.${this.action}-media`)}
-              .path=${this.action === 'play' ? mdiPlay : mdiPlus}
-              @click=${this._actionClicked}
-            ></ha-icon-button>
-          `
-        : nothing,
+      actionContent: html`
+        ${this._renderFavoriteButton(child, 'grid-favorite')}
+        ${
+          child.can_play
+            ? html`
+                <ha-icon-button
+                  class="play ${classMap({ can_expand: child.can_expand })}"
+                  .item=${child}
+                  .label=${this.hass.localize(`ui.components.media-browser.${this.action}-media`)}
+                  .path=${this.action === 'play' ? mdiPlay : mdiPlus}
+                  @click=${this._actionClicked}
+                ></ha-icon-button>
+              `
+            : nothing
+        }
+      `,
       titleContent: (() => {
         const { display, showSubtitleRow, showProviderRow } = this._browseDisplay(child);
         return html`
@@ -635,7 +650,13 @@ export class HaMediaPlayerBrowse extends LitElement {
 
     const { display, showSubtitleRow, showProviderRow } = this._browseDisplay(child);
     return html`
-      <div class="browse-list-row ${classMap({ 'list-thumbnail': mediaClass.show_list_images === true, 'two-line': this.twoLineItems })}">
+      <div
+        class="browse-list-row ${classMap({
+          'list-thumbnail': mediaClass.show_list_images === true,
+          'two-line': this.twoLineItems,
+          'has-favorite': this._isFavoritable(child),
+        })}"
+      >
         <ha-list-item-button @click=${this._childClicked} .item=${child}>
           <div class="graphic" slot="start" style="background-image: ${until(backgroundImage, '')}">
             ${backgroundImage === 'none' && !child.can_play
@@ -664,6 +685,7 @@ export class HaMediaPlayerBrowse extends LitElement {
               @keydown=${stopListActivation}
             ></ha-icon-button>`
           : nothing}
+        ${this._renderFavoriteButton(child, 'list-favorite')}
       </div>
     `;
   };
@@ -707,6 +729,36 @@ export class HaMediaPlayerBrowse extends LitElement {
 
     return thumbnailUrl;
   }
+
+  private _isFavoritable(child: MediaPlayerItem): boolean {
+    return this.showFavorites && !!getMusicAssistantFavoriteMediaType(child.media_content_id);
+  }
+
+  private _renderFavoriteButton(child: MediaPlayerItem, className: string) {
+    if (!this._isFavoritable(child)) {
+      return nothing;
+    }
+    const isFavorite = this.favoriteUris.has(child.media_content_id);
+    const loading = this.favoriteLoadingUris.has(child.media_content_id);
+    return html`
+      <ha-icon-button
+        class="${className}${isFavorite ? ' is-favorite' : ''}"
+        .item=${child}
+        .label=${isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+        .path=${isFavorite ? mdiHeart : mdiHeartOutline}
+        ?disabled=${loading}
+        aria-pressed=${isFavorite}
+        @click=${this._favoriteClicked}
+        @keydown=${stopListActivation}
+      ></ha-icon-button>
+    `;
+  }
+
+  private _favoriteClicked = (ev: MouseEvent): void => {
+    ev.stopPropagation();
+    const item = (ev.currentTarget as any).item;
+    fireEvent(this, 'favorite-toggle' as any, { item });
+  };
 
   private _actionClicked = (ev: MouseEvent): void => {
     ev.stopPropagation();
@@ -1226,6 +1278,42 @@ export class HaMediaPlayerBrowse extends LitElement {
             pointer-events: auto;
             color: var(--primary-text-color);
           }
+        }
+
+        .browse-list-row.has-favorite {
+          display: flex;
+          align-items: center;
+          width: 100%;
+          box-sizing: border-box;
+        }
+
+        .browse-list-row.has-favorite ha-list-item-button {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+
+        .browse-list-row .list-favorite {
+          flex: 0 0 auto;
+          margin-inline-end: 4px;
+          color: var(--secondary-text-color);
+          --ha-icon-button-size: 40px;
+        }
+
+        .child .grid-favorite {
+          position: absolute;
+          top: 4px;
+          inset-inline-end: 4px;
+          z-index: 1;
+          color: var(--primary-text-color);
+          background-color: rgba(var(--rgb-card-background-color), 0.6);
+          border-radius: var(--ha-border-radius-circle);
+          --ha-icon-button-size: 36px;
+          --mdc-icon-size: 20px;
+        }
+
+        .list-favorite.is-favorite,
+        .grid-favorite.is-favorite {
+          color: var(--primary-color);
         }
 
         /* ============= Narrow ============= */
