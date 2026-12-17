@@ -21,6 +21,7 @@ This card, Maxi Media Player, is a generalisation of the [Sonos Card](https://gi
 - Artwork background
 - Possibility to override artwork
 - Shuffle and repeat mode
+- Autoplay toggle in the queue header (Music Assistant)
 - Theming
 - Configurable styling
 - Dynamic volume level slider

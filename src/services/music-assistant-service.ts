@@ -264,6 +264,33 @@ export class MusicAssistantService {
     return mediaPlayer.attributes.platform === 'music_assistant';
   }
 
+  /**
+   * The Music Assistant integration creates an autoplay switch per player on
+   * the same device as the media_player entity. Find it in the entity
+   * registry by device and translation key, so renamed entity ids (for
+   * example an ma_ prefix) still match.
+   */
+  getAutoplaySwitchEntityId(mediaPlayer: MediaPlayer): string | undefined {
+    if (!this.isMusicAssistantPlayer(mediaPlayer)) {
+      return undefined;
+    }
+    const entities = this.hass.entities ?? {};
+    const deviceId = entities[mediaPlayer.id]?.device_id;
+    if (!deviceId) {
+      return undefined;
+    }
+    return Object.values(entities).find(
+      (entry) => entry.device_id === deviceId && entry.platform === 'music_assistant' && entry.translation_key === 'queue_autoplay',
+    )?.entity_id;
+  }
+
+  async toggleAutoplay(mediaPlayer: MediaPlayer): Promise<void> {
+    const switchEntityId = this.getAutoplaySwitchEntityId(mediaPlayer);
+    if (switchEntityId) {
+      await this.hass.callService('switch', 'toggle', { entity_id: switchEntityId });
+    }
+  }
+
   async getCurrentSongFavorite(mediaPlayer: MediaPlayer): Promise<boolean | null> {
     try {
       const ret = await this.hass.callWS<MusicAssistantQueueResponse>({

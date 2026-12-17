@@ -61,6 +61,7 @@ export class QueueHeader extends LitElement {
           <div ?hidden=${this.selectMode}>
             <sonos-shuffle .store=${this.store}></sonos-shuffle>
             <sonos-repeat .store=${this.store}></sonos-repeat>
+            <sonos-autoplay .store=${this.store}></sonos-autoplay>
           </div>
           <sonos-icon-button
             .path=${mdiCheckboxMultipleMarkedOutline}
