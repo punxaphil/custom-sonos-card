@@ -318,7 +318,9 @@ it('scrolls the list while a touch drag is held near the bottom edge', async () 
     await new Promise((r) => setTimeout(r, 25));
     await queue.updateComplete;
     await rows[2].updateComplete;
-    const transform = rows[2].style.transform;
+    // The drag offset is on the row's inner frame, not the host
+    // element (the virtualizer positions the host with a transform).
+    const transform = rows[2].shadowRoot!.querySelector<HTMLElement>('.row-frame')!.style.transform;
     offset = Number(/translateY\((-?[\d.]+)px\)/.exec(transform)?.[1] ?? 140);
   }
   expect(offset).toBeGreaterThan(140);

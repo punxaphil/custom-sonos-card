@@ -54,6 +54,13 @@ class MediaRow extends LitElement {
       '--secondary-text-color': textColor,
       '--queue-item-text-color': textColor,
       '--row-height': listItemHeight ? `${listItemHeight}rem` : this.twoLine ? '3.5rem' : undefined,
+      // The drag offset goes on the inner frame, not the host element:
+      // in a virtualized list the virtualizer positions the host with
+      // its own transform, and overriding it would make the dragged
+      // row jump to the top of the list.
+      transform: this.dragOffsetY !== null ? `translateY(${this.dragOffsetY}px)` : undefined,
+      position: this.dragOffsetY !== null ? 'relative' : undefined,
+      zIndex: this.dragOffsetY !== null ? '2' : undefined,
     });
     const parsedTitle = this.twoLine && this.subtitle === undefined ? parseQueueTitle(this.item.title) : null;
     const hasBadges = this.showFavoriteBadge || this.showLibraryBadge || this.isFavorite !== null || this.isInLibrary !== null;
@@ -287,13 +294,6 @@ class MediaRow extends LitElement {
     }
   }
 
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.style.transform = '';
-    this.style.zIndex = '';
-    this.style.position = '';
-  }
-
   protected async firstUpdated(_changedProperties: PropertyValues) {
     super.firstUpdated(_changedProperties);
     await this.scrollToSelected(_changedProperties);
@@ -302,17 +302,6 @@ class MediaRow extends LitElement {
   protected async updated(_changedProperties: PropertyValues) {
     super.updated(_changedProperties);
     await this.scrollToSelected(_changedProperties);
-    if (_changedProperties.has('dragOffsetY')) {
-      if (this.dragOffsetY !== null) {
-        this.style.transform = `translateY(${this.dragOffsetY}px)`;
-        this.style.zIndex = '2';
-        this.style.position = 'relative';
-      } else {
-        this.style.transform = '';
-        this.style.zIndex = '';
-        this.style.position = '';
-      }
-    }
   }
 
   private async scrollToSelected(changedProperties: PropertyValues) {

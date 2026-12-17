@@ -72,8 +72,13 @@ export class QueueController implements ReactiveController {
   async scrollToCurrentlyPlaying(): Promise<void> {
     await (this.host as ReactiveControllerHost).updateComplete;
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    const row = this.host.shadowRoot?.querySelectorAll('sonos-media-row')[this.selectedQueueIndex];
-    row?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Go through the queue list: in a virtualized (large) queue the
+    // current row may not be in the DOM to scroll into view directly.
+    const displayIndex = this.showOnlyMatches ? this.shownIndices.indexOf(this.selectedQueueIndex) : this.selectedQueueIndex;
+    const list = this.host.shadowRoot?.querySelector('sonos-queue-list') as { scrollToItem(index: number): void } | null;
+    if (displayIndex >= 0) {
+      list?.scrollToItem(displayIndex);
+    }
   }
 
   // Returns false only when the queue read itself failed, so callers
