@@ -54,6 +54,7 @@ describe('Music Assistant queue read', () => {
       return {
         response: {
           [player.id]: {
+            queue_id: 'queue-1',
             items: total,
             current_index: 3,
             queue_items: Array.from({ length: count }, (_, i) => nativeItem(offset + i)),
@@ -81,7 +82,7 @@ describe('Music Assistant queue read', () => {
 
   it('stops after one page when the queue is shorter than the page size', async () => {
     callWS.mockResolvedValue({
-      response: { [player.id]: { items: 2, current_index: 0, queue_items: [nativeItem(0), nativeItem(1)] } },
+      response: { [player.id]: { queue_id: 'queue-1', items: 2, current_index: 0, queue_items: [nativeItem(0), nativeItem(1)] } },
     });
 
     expect(await service.getQueue(player)).toHaveLength(2);
@@ -119,6 +120,45 @@ describe('Music Assistant queue read', () => {
         queueItemId: 'mq-1',
       },
     ]);
+  });
+
+  it('falls back to mass_queue when the queue changes between pages', async () => {
+    callWS.mockImplementation(async (request) => {
+      if (request.domain === 'mass_queue') {
+        return {
+          response: {
+            [player.id]: [
+              {
+                queue_item_id: 'mq-1',
+                media_title: 'Song',
+                media_album_name: 'Album',
+                media_artist: 'Artist',
+                media_content_id: 'spotify://track/1',
+                media_image: null,
+                favorite: false,
+              },
+            ],
+          },
+        };
+      }
+      const { limit, offset } = request.service_data;
+      const count = Math.min(limit, 731 - offset);
+      return {
+        response: {
+          [player.id]: {
+            queue_id: offset === 0 ? 'queue-1' : 'queue-2',
+            items: 731,
+            current_index: 0,
+            queue_items: Array.from({ length: count }, (_, i) => nativeItem(offset + i)),
+          },
+        },
+      };
+    });
+
+    const queue = await service.getQueue(player);
+
+    expect(queue).toHaveLength(1);
+    expect(queue[0].queueItemId).toBe('mq-1');
   });
 
   it('keeps the mass_queue install message when both reads fail', async () => {

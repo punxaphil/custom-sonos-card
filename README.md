@@ -520,6 +520,8 @@ Queue supports:
 
 If you use Music Assistant queue, install [mass_queue](https://github.com/droans/mass_queue) from HACS.
 
+> **Tip — large playlists opening slowly:** if expanding a large Music Assistant playlist or album takes 10–30 seconds (and is fast the second time), the music provider may be rate-limiting Music Assistant's shared client. Check the Music Assistant log for `rate limited the shared client`; if you see it, configuring your own Spotify Developer app in the Music Assistant provider settings is recommended and may make large playlists open faster. Note that Spotify-owned playlists can still use the shared client even with a personal Client ID. See the [Music Assistant Spotify guide](https://www.music-assistant.io/music-providers/spotify/).
+
 **Search Features:**
 
 - Search for tracks, artists, albums, playlists, radio, or podcast shows

@@ -347,6 +347,7 @@ export class MusicAssistantService {
   private async getQueueNative(mediaPlayer: MediaPlayer): Promise<MediaPlayerItem[]> {
     const pageSize = 500;
     const items: MediaPlayerItem[] = [];
+    let queueId: string | undefined;
     for (let offset = 0; ; offset += pageSize) {
       const ret = await this.hass.callWS<MusicAssistantQueueResponse>({
         type: 'call_service',
@@ -359,6 +360,13 @@ export class MusicAssistantService {
       const queue = ret.response?.[mediaPlayer.id];
       if (!queue || !Array.isArray(queue.queue_items)) {
         throw new Error('No queue_items in music_assistant.get_queue response');
+      }
+      // Each request resolves the player's current active queue; if it
+      // changed between pages, abort rather than mixing two queues.
+      if (queueId === undefined) {
+        queueId = queue.queue_id;
+      } else if (queue.queue_id !== queueId) {
+        throw new Error('Music Assistant queue changed while paging');
       }
       items.push(...queue.queue_items.map((item) => this.mapNativeQueueItem(item)));
       if (queue.queue_items.length < pageSize || items.length >= queue.items) {
