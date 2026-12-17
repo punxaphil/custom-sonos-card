@@ -1034,6 +1034,8 @@ export class HaMediaPlayerBrowse extends LitElement {
         .flex-grid .child {
           width: calc(100% / var(--items-per-row) - 2%);
           margin: 1%;
+          content-visibility: auto;
+          contain-intrinsic-size: auto 12rem;
         }
 
         :host([dialog]) .children {

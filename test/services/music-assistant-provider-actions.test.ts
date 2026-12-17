@@ -16,6 +16,7 @@ describe('Music Assistant provider search actions', () => {
   const service = new MusicAssistantService(hass);
 
   beforeEach(() => {
+    service.clearCollectionCache();
     vi.resetAllMocks();
   });
 

@@ -25,6 +25,7 @@ const LIBRARY_URI_PREFIX = 'library://';
 
 export class MusicAssistantService {
   private readonly hass: HomeAssistant;
+  private readonly collectionCache = new Map<string, SearchResultItem[]>();
 
   constructor(hass: HomeAssistant) {
     this.hass = hass;
@@ -396,15 +397,33 @@ export class MusicAssistantService {
   /**
    * Get collection items based on media type
    */
-  async getCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): Promise<SearchResultItem[]> {
+  clearCollectionCache(): void {
+    this.collectionCache?.clear();
+  }
+
+  getCachedCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string): SearchResultItem[] | undefined {
+    return this.collectionCache?.get(`${massQueueConfigEntryId}|${mediaType}|${uri}`);
+  }
+
+  async getCollectionItems(uri: string, mediaType: MusicAssistantMediaType, massQueueConfigEntryId: string, refresh = false): Promise<SearchResultItem[]> {
+    const cacheKey = `${massQueueConfigEntryId}|${mediaType}|${uri}`;
+    const cached = mediaType === 'podcast' ? undefined : this.collectionCache?.get(cacheKey);
+    if (cached && !refresh) {
+      return cached;
+    }
     const identity = mediaType === 'artist' ? getMusicAssistantItemIdentity(uri, mediaType) : undefined;
+    let items: SearchResultItem[] | undefined;
     if (identity && (identity.provider === 'spotify' || identity.provider.startsWith('spotify--'))) {
       const tracks = await getSpotifyArtistTracks((data) => this.sendMassCommand(massQueueConfigEntryId, SPOTIFY_ARTIST_TRACKS_COMMAND, data, true), identity);
       if (tracks) {
-        return this.transformResults({ tracks }, 'track');
+        items = this.transformResults({ tracks }, 'track');
       }
     }
-    return getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
+    items ??= await getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
+    if (mediaType !== 'podcast') {
+      this.collectionCache?.set(cacheKey, items);
+    }
+    return items;
   }
 
   private async findRelatedEntityId(mediaPlayer: MediaPlayer, entityType: string, namePart: string): Promise<string | undefined> {

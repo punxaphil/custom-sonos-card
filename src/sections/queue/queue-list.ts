@@ -392,6 +392,12 @@ export class QueueList extends LitElement {
     .list.search-active {
       padding-top: 3rem;
     }
+    /* Skip rendering off-screen rows so a queue with hundreds of
+       items does not block the UI when it first loads. */
+    sonos-media-row {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 3.5rem;
+    }
     .loading {
       display: flex;
       justify-content: center;

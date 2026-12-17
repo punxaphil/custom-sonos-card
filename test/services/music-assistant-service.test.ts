@@ -17,6 +17,7 @@ describe('Music Assistant podcasts', () => {
   const service = new MusicAssistantService(hass);
 
   beforeEach(() => {
+    service.clearCollectionCache();
     vi.resetAllMocks();
   });
 
@@ -129,6 +130,18 @@ describe('Music Assistant podcasts', () => {
       { title: 'Artist - Song', subtitle: 'Album', uri: 'library://track/1', mediaType: 'track', imageUrl: undefined, favorite: undefined },
     ]);
     expect(callWS).toHaveBeenCalledWith(expect.objectContaining({ service: 'get_album_tracks' }));
+  });
+
+  it('caches collection items for instant reopen and refetches on refresh', async () => {
+    callWS.mockResolvedValue({
+      response: { tracks: [{ media_title: 'Song', media_artist: 'Artist', media_content_id: 'library://track/1' }] },
+    });
+    const first = await service.getCollectionItems('library://playlist/1', 'playlist', 'queue-entry');
+    expect(service.getCachedCollectionItems('library://playlist/1', 'playlist', 'queue-entry')).toEqual(first);
+    expect(await service.getCollectionItems('library://playlist/1', 'playlist', 'queue-entry')).toEqual(first);
+    expect(callWS).toHaveBeenCalledTimes(1);
+    await service.getCollectionItems('library://playlist/1', 'playlist', 'queue-entry', true);
+    expect(callWS).toHaveBeenCalledTimes(2);
   });
 
   it.each([PODCAST_URI, EPISODE_URI])('plays %s through the existing Music Assistant playback action', async (uri) => {
