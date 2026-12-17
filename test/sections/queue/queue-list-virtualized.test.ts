@@ -86,3 +86,38 @@ it('scrolls to a row through the virtualizer element proxy', async () => {
   await queue.updateComplete;
   expect(element).toHaveBeenCalledWith(650);
 });
+
+it('keeps virtualized rows full width with the virtualizer as the only scroller', async () => {
+  const { QueueList } = await import('../../../src/sections/queue/queue-list');
+  const cssText = (QueueList.styles as { cssText: string }).cssText;
+  // The virtualizer positions rows absolutely without a width, so the
+  // row rule is what keeps controls right-aligned and titles
+  // truncating instead of rows shrinking to their content.
+  expect(cssText.match(/sonos-media-row\s*\{[^}]*\}/)?.[0] ?? '').toContain('width: 100%');
+  const virtualizerRule = cssText.match(/sonos-lit-virtualizer\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(virtualizerRule).toContain('width: 100%');
+  expect(virtualizerRule).toContain('overflow-y: auto');
+  expect(cssText.match(/\.list\.virtualized\s*\{[^}]*\}/)?.[0] ?? '').toContain('overflow: hidden');
+
+  const queue = makeQueue(727);
+  document.body.append(queue);
+  await queue.updateComplete;
+  expect(queue.shadowRoot!.querySelector('.list')?.classList.contains('virtualized')).toBe(true);
+});
+
+it('reserves drag handle space on played and current rows', async () => {
+  const queue = makeQueue(10);
+  document.body.append(queue);
+  await queue.updateComplete;
+  const rows = [...queue.shadowRoot!.querySelectorAll('sonos-media-row')] as HTMLElement[];
+  await Promise.all(rows.map((row) => (row as unknown as { updateComplete: Promise<boolean> }).updateComplete));
+
+  // selectedIndex is 3: played and current rows get a placeholder so
+  // their thumbnail lines up with upcoming rows, which get the handle.
+  for (const index of [0, 3]) {
+    expect(rows[index].shadowRoot!.querySelector('.drag-handle-placeholder')).not.toBeNull();
+    expect(rows[index].shadowRoot!.querySelector('.drag-handle')).toBeNull();
+  }
+  expect(rows[4].shadowRoot!.querySelector('.drag-handle')).not.toBeNull();
+  expect(rows[4].shadowRoot!.querySelector('.drag-handle-placeholder')).toBeNull();
+});

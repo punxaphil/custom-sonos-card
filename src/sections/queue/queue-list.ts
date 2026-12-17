@@ -89,7 +89,7 @@ export class QueueList extends LitElement {
   render() {
     return html`
       <div
-        class="list ${this.searchExpanded ? 'search-active' : ''}"
+        class="list ${this.searchExpanded ? 'search-active' : ''} ${this.virtualized ? 'virtualized' : ''}"
         @pointermove=${this.onPointerMove}
         @pointerup=${this.onPointerUp}
         @pointercancel=${this.onPointerCancel}
@@ -146,6 +146,7 @@ export class QueueList extends LitElement {
         .twoLine=${twoLineItems}
         .showItemControls=${showItemControls && !this.selectMode && !isSelected}
         .showDragHandle=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent}
+        .reserveDragHandleSpace=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && !afterCurrent}
         .canPlayNext=${showItemControls && !this.selectMode && !isSelected}
         .canDelete=${showDeleteButton && afterCurrent}
         .canMoveUp=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && realIndex > this.selectedIndex + 1}
@@ -496,10 +497,26 @@ export class QueueList extends LitElement {
       padding-top: 3rem;
     }
     /* Large queues: the virtualizer is the scroller and only renders
-       the rows near the viewport. */
+       the rows near the viewport. The outer list must not scroll as
+       well, or the virtualizer's own scrollbar never shows. */
+    .list.virtualized {
+      overflow: hidden;
+    }
     sonos-lit-virtualizer {
+      display: block;
       flex: 1;
+      width: 100%;
       min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    /* The virtualizer positions rows absolutely without a width, so
+       without this they shrink to their content: the controls sit
+       right after the title instead of at the right edge, and long
+       titles push them out of the card instead of truncating. */
+    sonos-media-row {
+      width: 100%;
+      box-sizing: border-box;
     }
     .loading {
       display: flex;

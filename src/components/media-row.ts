@@ -26,6 +26,7 @@ class MediaRow extends LitElement {
   @property({ type: Boolean }) twoLine = false;
   @property({ type: Boolean }) showItemControls = false;
   @property({ type: Boolean }) showDragHandle = false;
+  @property({ type: Boolean }) reserveDragHandleSpace = false;
   @property({ type: Boolean }) canPlayNext = false;
   @property({ type: Boolean }) canDelete = false;
   @property({ type: Boolean }) canMoveUp = false;
@@ -94,7 +95,9 @@ class MediaRow extends LitElement {
               >
                 <ha-svg-icon .path=${mdiDragVertical}></ha-svg-icon>
               </div>`
-            : nothing
+            : this.reserveDragHandleSpace
+              ? html`<div class="drag-handle-placeholder" aria-hidden="true"></div>`
+              : nothing
         }
         ${
           this.showCheckbox
@@ -331,6 +334,8 @@ class MediaRow extends LitElement {
         .row-frame {
           display: flex;
           align-items: center;
+          min-width: 0;
+          box-sizing: border-box;
           /* Bound the row height here as well: in Safari/iOS the list
              button's own sizing can still win over the variables below,
              making rows roughly twice as tall (issue #896). */
@@ -414,6 +419,14 @@ class MediaRow extends LitElement {
           touch-action: none;
           user-select: none;
           -webkit-user-select: none;
+        }
+
+        /* Played and current rows have no drag handle; reserve its
+           width so their thumbnail lines up with upcoming rows and
+           the current-row highlight spans the same inset. */
+        .drag-handle-placeholder {
+          width: 32px;
+          flex-shrink: 0;
         }
 
         .drag-handle ha-svg-icon {
@@ -543,6 +556,7 @@ class MediaRow extends LitElement {
           font-size: calc(var(--sonos-font-size, 1rem) * 1.1);
           align-self: center;
           flex: 1;
+          min-width: 0;
         }
 
         .meta-content {

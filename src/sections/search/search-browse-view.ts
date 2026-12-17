@@ -233,7 +233,18 @@ export class SearchBrowseView extends LitElement {
           font-size: 0.85rem;
         }
         sonos-lit-virtualizer {
+          display: block;
+          width: 100%;
           height: 100%;
+          overflow-y: auto;
+          overflow-x: hidden;
+        }
+        /* Virtualized rows are positioned absolutely without a
+           width; keep them full width so titles truncate instead
+           of pushing content out of the card. */
+        sonos-media-row {
+          width: 100%;
+          box-sizing: border-box;
         }
         .no-results {
           text-align: center;
