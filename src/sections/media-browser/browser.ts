@@ -1,6 +1,6 @@
 import { html, LitElement, nothing } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
-import { mdiArrowLeft, mdiFolderStar, mdiFolderStarOutline, mdiPlay, mdiStar } from '@mdi/js';
+import { mdiArrowLeft, mdiFolderStar, mdiFolderStarOutline, mdiHeart, mdiHeartOutline, mdiPlay, mdiStar } from '@mdi/js';
 import Store from '../../model/store';
 import '../../upstream/ha-media-player-browse';
 import '../../components/icon-button';
@@ -13,6 +13,9 @@ import { mediaBrowserStyles } from './styles';
 import { renderLayoutMenu } from './layout-menu';
 import { playAll, renderShortcutButton } from './utils';
 import { validStartPage } from '../../utils/media-browse-utils';
+import { MusicAssistantService } from '../../services/music-assistant-service';
+import { toggleMassItemProperty } from '../search/search-utils';
+import { getMusicAssistantFavoriteMediaType, MusicAssistantFavoriteMediaType } from '../../utils/music-assistant-uri';
 
 interface NavigateId {
   media_content_id?: string;
@@ -38,6 +41,13 @@ export class MediaBrowserBrowser extends LitElement {
   @state() private playAllWarning = '';
   @state() private mediaLoaded = false;
   @state() private fromFavorites = false;
+  @state() private favoriteUris = new Set<string>();
+  @state() private favoriteLoadingUris = new Set<string>();
+  @state() private currentItem?: MediaPlayerItem;
+  private musicAssistantService?: MusicAssistantService;
+  private massConfigEntryId = '';
+  private massQueueConfigEntryId = '';
+  private favoritesRequestId = 0;
   @query('sonos-ha-media-player-browse') private mediaBrowser?: HaMediaPlayerBrowse;
 
   connectedCallback() {
@@ -53,6 +63,47 @@ export class MediaBrowserBrowser extends LitElement {
       this.restoreFromStartPath();
     }
     this.updateIsCurrentPathStart();
+    if (this.isMusicAssistant) {
+      void this.discoverMusicAssistant();
+    }
+  }
+
+  private get isMusicAssistant(): boolean {
+    return this.store.config.entityPlatform === 'music_assistant';
+  }
+
+  private async discoverMusicAssistant() {
+    this.musicAssistantService = new MusicAssistantService(this.store.hass);
+    try {
+      this.massConfigEntryId = this.store.config.search?.massConfigEntryId ?? (await this.musicAssistantService.discoverConfigEntryId());
+      this.massQueueConfigEntryId = (await this.musicAssistantService.discoverMassQueueConfigEntryId()) ?? '';
+    } catch (error) {
+      console.warn('Failed to discover Music Assistant configuration:', error);
+      return;
+    }
+    await this.refreshFavorites();
+  }
+
+  // Refresh the favourite uris for the given media types (all when
+  // omitted), replacing that slice of the set so an item unfavourited
+  // elsewhere (search, Music Assistant) does not stay filled here.
+  private async refreshFavorites(mediaTypes?: MusicAssistantFavoriteMediaType[]) {
+    if (!this.musicAssistantService || !this.massConfigEntryId) {
+      return;
+    }
+    const types = mediaTypes?.length ? mediaTypes : undefined;
+    const requestId = ++this.favoritesRequestId;
+    const fetched = await this.musicAssistantService.getFavoriteUris(this.massConfigEntryId, types);
+    if (requestId !== this.favoritesRequestId) {
+      return;
+    }
+    if (!types) {
+      this.favoriteUris = fetched;
+      return;
+    }
+    const next = new Set([...this.favoriteUris].filter((uri) => !types.includes(getMusicAssistantFavoriteMediaType(uri) as MusicAssistantFavoriteMediaType)));
+    fetched.forEach((uri) => next.add(uri));
+    this.favoriteUris = next;
   }
 
   private restoreFromStartPath() {
@@ -161,7 +212,8 @@ export class MediaBrowserBrowser extends LitElement {
                 <span class="title">${this.currentTitle || 'Media Browser'}</span>
                 <span class="player-name" ?hidden=${hideActivePlayerName}>${playerName}</span>
               </div>
-              ${this.renderPlayAllButton()} ${renderShortcutButton(shortcut, () => this.navigateToShortcut(shortcut!), this.isShortcutActive(shortcut))}
+              ${this.renderHeaderFavoriteButton()} ${this.renderPlayAllButton()}
+              ${renderShortcutButton(shortcut, () => this.navigateToShortcut(shortcut!), this.isShortcutActive(shortcut))}
               <sonos-icon-button .path=${mdiStar} @click=${this.goToFavorites} title="Favorites"></sonos-icon-button>
               ${
                 // With a start page in config there is nothing to set/unset here.
@@ -194,12 +246,66 @@ export class MediaBrowserBrowser extends LitElement {
           .hideItems=${config.hideItems}
           .twoLineItems=${config.twoLineItems ?? false}
           .showProvider=${config.showProvider ?? false}
+          .showFavorites=${this.isMusicAssistant && !!this.massQueueConfigEntryId}
+          .favoriteUris=${this.favoriteUris}
+          .favoriteLoadingUris=${this.favoriteLoadingUris}
           .action=${'play'}
           @media-picked=${this.onMediaPicked}
           @media-browsed=${this.onMediaBrowsed}
+          @favorite-toggle=${this.onFavoriteToggle}
         ></sonos-ha-media-player-browse>`,
       )}
     `;
+  }
+
+  private renderHeaderFavoriteButton() {
+    const item = this.currentItem;
+    if (!this.isMusicAssistant || !item || !getMusicAssistantFavoriteMediaType(item.media_content_id)) {
+      return nothing;
+    }
+    const isFavorite = this.favoriteUris.has(item.media_content_id!);
+    return html`<sonos-icon-button
+      class=${isFavorite ? 'favorite-active' : ''}
+      .path=${isFavorite ? mdiHeart : mdiHeartOutline}
+      ?disabled=${this.favoriteLoadingUris.has(item.media_content_id!) || !this.massQueueConfigEntryId}
+      title=${isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+      @click=${() => this.toggleFavorite(item)}
+    ></sonos-icon-button>`;
+  }
+
+  private onFavoriteToggle = (event: CustomEvent) => {
+    void this.toggleFavorite(event.detail.item as MediaPlayerItem);
+  };
+
+  private async toggleFavorite(item: MediaPlayerItem) {
+    const uri = item.media_content_id;
+    const mediaType = getMusicAssistantFavoriteMediaType(uri);
+    if (!uri || !mediaType || !this.musicAssistantService || !this.massQueueConfigEntryId || this.favoriteLoadingUris.has(uri)) {
+      return;
+    }
+    const isFavorite = this.favoriteUris.has(uri);
+    this.favoriteLoadingUris = new Set(this.favoriteLoadingUris).add(uri);
+    try {
+      const success = await toggleMassItemProperty(
+        this.musicAssistantService,
+        this.massQueueConfigEntryId,
+        { title: item.title, uri, mediaType, favorite: isFavorite },
+        'favorite',
+      );
+      if (success) {
+        const next = new Set(this.favoriteUris);
+        if (isFavorite) {
+          next.delete(uri);
+        } else {
+          next.add(uri);
+        }
+        this.favoriteUris = next;
+      }
+    } finally {
+      const next = new Set(this.favoriteLoadingUris);
+      next.delete(uri);
+      this.favoriteLoadingUris = next;
+    }
   }
 
   private handleLayoutChange = (ev: CustomEvent<{ item: { value: string } }>) => {
@@ -266,8 +372,25 @@ export class MediaBrowserBrowser extends LitElement {
     const lastItem = this.navigateIds[this.navigateIds.length - 1];
     this.currentTitle = isRoot ? '' : lastItem?.title || event.detail.current?.title || '';
     this.mediaLoaded = !this.mediaLoaded;
+    this.currentItem = event.detail.current;
     this.saveCurrentState();
     this.updateIsCurrentPathStart();
+    if (this.isMusicAssistant && this.massConfigEntryId) {
+      const types = new Set<MusicAssistantFavoriteMediaType>();
+      const currentType = getMusicAssistantFavoriteMediaType(event.detail.current?.media_content_id);
+      if (currentType) {
+        types.add(currentType);
+      }
+      for (const child of event.detail.current?.children ?? []) {
+        const childType = getMusicAssistantFavoriteMediaType(child.media_content_id);
+        if (childType) {
+          types.add(childType);
+        }
+      }
+      if (types.size) {
+        void this.refreshFavorites([...types]);
+      }
+    }
   };
 
   static get styles() {

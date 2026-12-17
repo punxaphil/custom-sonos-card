@@ -103,6 +103,42 @@ export class MusicAssistantService {
     return allFavorites;
   }
 
+  /**
+   * Uris of the favourites of the given media types. Browse items carry
+   * no favourite flag, so the media browser matches their uri against
+   * this set to show a filled or unfilled heart. Favourites are library
+   * items, so their uri is library://<type>/<id>, which is also how
+   * they appear in the media browser.
+   */
+  async getFavoriteUris(
+    configEntryId: string,
+    mediaTypes: MusicAssistantFavoritesMediaType[] = ['track', 'album', 'artist', 'playlist', 'radio', 'podcast'],
+  ): Promise<Set<string>> {
+    const perType = await Promise.all(
+      mediaTypes.map(async (mediaType) => {
+        try {
+          const response = await this.hass.callWS<{ response: { items: MusicAssistantSearchResult[] } }>({
+            type: 'call_service',
+            domain: 'music_assistant',
+            service: 'get_library',
+            service_data: {
+              config_entry_id: configEntryId,
+              favorite: true,
+              media_type: mediaType,
+              limit: 0,
+            },
+            return_response: true,
+          });
+          return (response.response?.items ?? []).map((item) => item.uri).filter(Boolean);
+        } catch (e) {
+          console.warn(`Failed to get ${mediaType} favorites from Music Assistant:`, e);
+          return [];
+        }
+      }),
+    );
+    return new Set(perType.flat());
+  }
+
   private transformFavoriteItem(item: MusicAssistantSearchResult, mediaType: string): MediaPlayerItem {
     let title = item.name;
 
@@ -259,7 +295,11 @@ export class MusicAssistantService {
       uri: item.uri,
       mediaType,
       imageUrl,
-      favorite: item.favorite,
+      // Music Assistant reports favorite: null for items that are not
+      // favourites (provider and library items alike); only a favourite
+      // reports true. Null must still show an unfilled heart that can be
+      // tapped, not hide the heart entirely.
+      favorite: item.favorite ?? false,
       inLibrary: item.in_library ?? item.uri.startsWith(LIBRARY_URI_PREFIX),
       itemId: item.item_id,
       provider: item.provider,

@@ -143,6 +143,7 @@ export class Search extends LitElement {
           .musicAssistantService=${this.musicAssistantService}
           .massQueueConfigEntryId=${this.massQueueConfigEntryId}
           @go-back=${() => (this.browsingItem = null)}
+          @favorite-updated=${this.onFavoriteUpdated}
         ></sonos-search-browse-view>
         <div class="search-content" ?hidden=${!!this.browsingItem}>
           <sonos-search-header
@@ -188,6 +189,12 @@ export class Search extends LitElement {
   private get searchConfig() {
     return this.store.config.search ?? {};
   }
+
+  private onFavoriteUpdated = (event: CustomEvent<{ uri: string; favorite: boolean }>) => {
+    this.results = this.results.map((item) => (item.uri === event.detail.uri ? { ...item, favorite: event.detail.favorite } : item));
+    // browsingItem is left as-is: replacing it would reload the
+    // collection, and the browse view already shows the new state.
+  };
 
   private handleSelectionChange({ detail }: CustomEvent<boolean>) {
     this.hasSelection = detail;

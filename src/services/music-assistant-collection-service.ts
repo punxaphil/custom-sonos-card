@@ -174,7 +174,7 @@ function transformCollectionItem(item: MusicAssistantCollectionItem, mediaType: 
     uri: item.media_content_id,
     mediaType,
     imageUrl: item.media_image || undefined,
-    favorite: item.favorite,
+    favorite: item.favorite ?? false,
     displayProvider: resolveMusicAssistantProvider({ uri: item.media_content_id }),
   };
 }
