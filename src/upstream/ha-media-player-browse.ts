@@ -582,6 +582,7 @@ export class HaMediaPlayerBrowse extends LitElement {
 
     return renderMediaGridCard({
       item: child,
+      boxed: !!(this.twoLineItems || this.showProvider),
       onClick: this._childClicked,
       thumbnailContent: child.thumbnail
         ? html`
