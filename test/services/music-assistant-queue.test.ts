@@ -47,7 +47,7 @@ describe('Music Assistant queue read', () => {
   });
 
   it('pages through the native get_queue until the whole queue is read', async () => {
-    const total = 731;
+    const total = 1731;
     callWS.mockImplementation(async (request) => {
       const { limit, offset } = request.service_data;
       const count = Math.max(0, Math.min(limit, total - offset));
@@ -73,10 +73,10 @@ describe('Music Assistant queue read', () => {
       thumbnail: 'https://img/0.jpg',
       queueItemId: 'qid-0',
     });
-    expect(queue[730].queueItemId).toBe('qid-730');
+    expect(queue[1730].queueItemId).toBe('qid-1730');
     expect(callWS.mock.calls.map(([request]) => [request.domain, request.service, request.service_data.offset])).toEqual([
       ['music_assistant', 'get_queue', 0],
-      ['music_assistant', 'get_queue', 500],
+      ['music_assistant', 'get_queue', 1000],
     ]);
   });
 
@@ -122,32 +122,21 @@ describe('Music Assistant queue read', () => {
     ]);
   });
 
-  it('falls back to mass_queue when the queue changes between pages', async () => {
+  it('retries natively when the queue changes between pages instead of showing the truncated fallback', async () => {
+    let attempt = 0;
     callWS.mockImplementation(async (request) => {
-      if (request.domain === 'mass_queue') {
-        return {
-          response: {
-            [player.id]: [
-              {
-                queue_item_id: 'mq-1',
-                media_title: 'Song',
-                media_album_name: 'Album',
-                media_artist: 'Artist',
-                media_content_id: 'spotify://track/1',
-                media_image: null,
-                favorite: false,
-              },
-            ],
-          },
-        };
-      }
+      expect(request.domain).toBe('music_assistant');
       const { limit, offset } = request.service_data;
-      const count = Math.min(limit, 731 - offset);
+      if (offset === 0) {
+        attempt++;
+      }
+      const count = Math.min(limit, 1731 - offset);
       return {
         response: {
           [player.id]: {
-            queue_id: offset === 0 ? 'queue-1' : 'queue-2',
-            items: 731,
+            // First attempt: queue changes mid-paging. Retry: stable.
+            queue_id: attempt === 1 && offset > 0 ? 'queue-2' : 'queue-1',
+            items: 1731,
             current_index: 0,
             queue_items: Array.from({ length: count }, (_, i) => nativeItem(offset + i)),
           },
@@ -157,8 +146,8 @@ describe('Music Assistant queue read', () => {
 
     const queue = await service.getQueue(player);
 
-    expect(queue).toHaveLength(1);
-    expect(queue[0].queueItemId).toBe('mq-1');
+    expect(queue).toHaveLength(1731);
+    expect(attempt).toBe(2);
   });
 
   it('keeps the mass_queue install message when both reads fail', async () => {

@@ -35,6 +35,8 @@ export class QueueController implements ReactiveController {
   lastQueueHash = '';
   private fetchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private fetchGeneration = 0;
+  private fetchInFlight: Promise<boolean> | null = null;
+  private fetchPendingForce: boolean | null = null;
   private lastActivePlayerId: string | null = null;
   private lastStoreRef: Store | null = null;
 
@@ -84,6 +86,35 @@ export class QueueController implements ReactiveController {
     if (this.queueUpdatesPaused && !forceRefresh) {
       return true;
     }
+    // Coalesce overlapping fetches: a second read starting while the
+    // first is still paging could land a truncated fallback result in
+    // between (500 items, then a jump to the full count). The displayed
+    // queue stays untouched until a complete read finishes, then swaps
+    // atomically; a fetch requested meanwhile runs once more after.
+    if (this.fetchInFlight) {
+      this.fetchPendingForce = (this.fetchPendingForce ?? false) || forceRefresh;
+      return this.fetchInFlight;
+    }
+    const run = (async (): Promise<boolean> => {
+      let result = await this.fetchQueueOnce(forceRefresh);
+      while (this.fetchPendingForce !== null) {
+        const pendingForce = this.fetchPendingForce;
+        this.fetchPendingForce = null;
+        result = await this.fetchQueueOnce(pendingForce);
+      }
+      return result;
+    })();
+    this.fetchInFlight = run;
+    try {
+      return await run;
+    } finally {
+      if (this.fetchInFlight === run) {
+        this.fetchInFlight = null;
+      }
+    }
+  }
+
+  private async fetchQueueOnce(forceRefresh: boolean): Promise<boolean> {
     const generation = ++this.fetchGeneration;
     let success = true;
     try {

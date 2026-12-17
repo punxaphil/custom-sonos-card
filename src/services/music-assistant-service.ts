@@ -329,12 +329,21 @@ export class MusicAssistantService {
   async getQueue(mediaPlayer: MediaPlayer): Promise<MediaPlayerItem[]> {
     try {
       return await this.getQueueNative(mediaPlayer);
-    } catch (e) {
-      // Older HA/MA or a player not playing from a Music Assistant queue:
-      // fall back to mass_queue, which also carries the install message
-      // when the integration is missing.
-      console.warn('Native Music Assistant queue read failed, falling back to mass_queue', e);
-      return this.getQueueMassQueue(mediaPlayer);
+    } catch (firstError) {
+      // A transient failure or the queue changing between pages must not
+      // drop straight to the mass_queue fallback: its cache caps at 500
+      // items, so the queue would briefly show 500 and then jump to the
+      // full count on the next refresh. Retry the native read once and
+      // only fall back when it fails again (older HA/MA, or a player not
+      // playing from a Music Assistant queue); the fallback also carries
+      // the install message when the integration is missing.
+      console.warn('Native Music Assistant queue read failed, retrying once', firstError);
+      try {
+        return await this.getQueueNative(mediaPlayer);
+      } catch (e) {
+        console.warn('Native Music Assistant queue read failed, falling back to mass_queue', e);
+        return this.getQueueMassQueue(mediaPlayer);
+      }
     }
   }
 
@@ -345,7 +354,9 @@ export class MusicAssistantService {
    * could not reach the rest); the native action has no such cap.
    */
   private async getQueueNative(mediaPlayer: MediaPlayer): Promise<MediaPlayerItem[]> {
-    const pageSize = 500;
+    // One page covers most queues in a single atomic read; longer queues
+    // page, and the caller only ever sees the complete result.
+    const pageSize = 1000;
     const items: MediaPlayerItem[] = [];
     let queueId: string | undefined;
     for (let offset = 0; ; offset += pageSize) {
