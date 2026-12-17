@@ -27,7 +27,9 @@ export const mediaGridCardStyles = css`
      (secondary background) behind image and text, primary-colored title. */
   .child.boxed ha-card {
     background: var(--secondary-background-color);
+    border: none;
     border-radius: 8px;
+    box-shadow: none;
   }
 
   .child.boxed .title {
