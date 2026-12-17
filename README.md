@@ -529,7 +529,7 @@ If you use Music Assistant queue, install [mass_queue](https://github.com/droans
 - Play podcast shows or individual episodes; Music Assistant handles show playback and resume behavior
 - Auto-search as you type (configurable)
 - Select multiple items and play or queue them
-- Favourite/unfavourite with the heart on search results (list and grid), on an opened album/playlist/artist/podcast and its tracks, and on items in the media browser (list, grid and the opened item's header). Music Assistant only; requires [mass_queue](https://github.com/droans/mass_queue)
+- Favourite/unfavourite with the heart on search results (list and grid), on an opened album/playlist/artist/podcast and its tracks, and in the media browser on the opened item's header and its tracks/albums (not on the category overviews). Music Assistant only; requires [mass_queue](https://github.com/droans/mass_queue)
 - State persists when switching sections
 
 Music Assistant favorites include tracks, albums, artists, playlists, radio, and podcast shows. Podcast favorites use the existing Favorites view and appear under "Podcasts" when `mediaBrowser.favorites.sortByType` is enabled.

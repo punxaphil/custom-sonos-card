@@ -258,7 +258,16 @@ export class MediaBrowserBrowser extends LitElement {
           .hideItems=${config.hideItems}
           .twoLineItems=${config.twoLineItems ?? false}
           .showProvider=${config.showProvider ?? false}
-          .showFavorites=${this.isMusicAssistant && !!this.massQueueConfigEntryId}
+          .showFavorites=${
+            this.isMusicAssistant &&
+            !!this.massQueueConfigEntryId &&
+            // Hearts on browse items only inside an opened item (its
+            // tracks/albums), not on the category overviews
+            // (Playlists, Albums, ...), where every tile carrying a
+            // heart is just clutter. The opened item itself gets its
+            // heart in the header.
+            !!getMusicAssistantFavoriteMediaType(this.currentItem?.media_content_id)
+          }
           .favoriteUris=${this.favoriteUris}
           .favoriteLoadingUris=${this.favoriteLoadingUris}
           .action=${'play'}
