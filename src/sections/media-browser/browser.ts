@@ -48,6 +48,8 @@ export class MediaBrowserBrowser extends LitElement {
   private massConfigEntryId = '';
   private massQueueConfigEntryId = '';
   private favoritesRequestId = 0;
+  private favoriteMutationSeq = 0;
+  private favoriteMutations = new Map<string, { seq: number; favorite: boolean }>();
   @query('sonos-ha-media-player-browse') private mediaBrowser?: HaMediaPlayerBrowse;
 
   connectedCallback() {
@@ -93,16 +95,26 @@ export class MediaBrowserBrowser extends LitElement {
     }
     const types = mediaTypes?.length ? mediaTypes : undefined;
     const requestId = ++this.favoritesRequestId;
+    const mutationSeqAtStart = this.favoriteMutationSeq;
     const fetched = await this.musicAssistantService.getFavoriteUris(this.massConfigEntryId, types);
     if (requestId !== this.favoritesRequestId) {
       return;
     }
-    if (!types) {
-      this.favoriteUris = fetched;
-      return;
-    }
-    const next = new Set([...this.favoriteUris].filter((uri) => !types.includes(getMusicAssistantFavoriteMediaType(uri) as MusicAssistantFavoriteMediaType)));
+    const next = types
+      ? new Set([...this.favoriteUris].filter((uri) => !types.includes(getMusicAssistantFavoriteMediaType(uri) as MusicAssistantFavoriteMediaType)))
+      : new Set<string>();
     fetched.forEach((uri) => next.add(uri));
+    // A heart toggled while this fetch was in flight is newer than the
+    // fetched snapshot; keep it instead of reverting the heart.
+    for (const [uri, mutation] of this.favoriteMutations) {
+      if (mutation.seq > mutationSeqAtStart) {
+        if (mutation.favorite) {
+          next.add(uri);
+        } else {
+          next.delete(uri);
+        }
+      }
+    }
     this.favoriteUris = next;
   }
 
@@ -293,6 +305,7 @@ export class MediaBrowserBrowser extends LitElement {
         'favorite',
       );
       if (success) {
+        this.favoriteMutations.set(uri, { seq: ++this.favoriteMutationSeq, favorite: !isFavorite });
         const next = new Set(this.favoriteUris);
         if (isFavorite) {
           next.delete(uri);

@@ -116,7 +116,7 @@ export class SearchBrowseView extends LitElement {
         .twoLine=${twoLine}
         .subtitle=${browseItem.subtitle ?? ''}
         .providerLabel=${this.store.config.search?.showProvider ? providerLabel(browseItem.displayProvider ?? browseItem.provider) : undefined}
-        .isFavorite=${browseItem.favorite ?? false}
+        .isFavorite=${browseItem.mediaType === 'podcast_episode' ? null : (browseItem.favorite ?? false)}
         .favoriteLoading=${this.favoriteLoadingIndices.has(index)}
         @favorite-toggle=${() => this.toggleBrowseItemFavorite(index)}
         .store=${this.store}
@@ -154,8 +154,13 @@ export class SearchBrowseView extends LitElement {
     this.headerFavoriteLoading = true;
     try {
       if (await toggleMassItemProperty(this.musicAssistantService, this.massQueueConfigEntryId, item, 'favorite')) {
-        this.headerFavorite = !item.favorite;
-        this.dispatchEvent(customEvent('favorite-updated', { uri: item.uri, favorite: this.headerFavorite }));
+        const favorite = !item.favorite;
+        // The user may have opened another collection meanwhile; only
+        // the still-current header gets the local override.
+        if (this.item?.uri === item.uri) {
+          this.headerFavorite = favorite;
+        }
+        this.dispatchEvent(customEvent('favorite-updated', { uri: item.uri, favorite }));
       }
     } finally {
       this.headerFavoriteLoading = false;
@@ -170,9 +175,11 @@ export class SearchBrowseView extends LitElement {
     this.favoriteLoadingIndices = new Set(this.favoriteLoadingIndices).add(index);
     try {
       if (await toggleMassItemProperty(this.musicAssistantService, this.massQueueConfigEntryId, browseItem, 'favorite')) {
-        const next = [...this.browseResults];
-        next[index] = { ...browseItem, favorite: !(browseItem.favorite ?? false) };
-        this.browseResults = next;
+        // Apply by uri to the current rows: the user may have opened
+        // another collection while the request was in flight, and the
+        // saved index would then point at an unrelated row.
+        const favorite = !(browseItem.favorite ?? false);
+        this.browseResults = this.browseResults.map((row) => (row.uri === browseItem.uri ? { ...row, favorite } : row));
       }
     } finally {
       const next = new Set(this.favoriteLoadingIndices);
