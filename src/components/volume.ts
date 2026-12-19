@@ -3,8 +3,9 @@ import { property, state } from 'lit/decorators.js';
 import MediaControlService from '../services/media-control-service';
 import Store from '../model/store';
 import { CardConfig, PlayerConfig } from '../types';
-import { mdiPower, mdiVolumeHigh, mdiVolumeMute } from '@mdi/js';
+import { mdiPower, mdiVolumeHigh, mdiVolumeMinus, mdiVolumeMute, mdiVolumePlus } from '@mdi/js';
 import { MediaPlayer } from '../model/media-player';
+import { iconButtonStyle } from '../utils/utils';
 import './icon-button';
 
 class Volume extends LitElement {
@@ -17,6 +18,8 @@ class Volume extends LitElement {
   @property() volumeClicked?: () => void;
   @property() slim: boolean = false;
   @property() isPlayer: boolean = false;
+  @property() showUpDownButtons: boolean = false;
+  @property() name?: string;
   @state() private sliderMoving: boolean = false;
   @state() private startVolumeSliderMoving: number = 0;
   private togglePower = async () => await this.mediaControlService.togglePower(this.player);
@@ -39,13 +42,11 @@ class Volume extends LitElement {
     const sliderHeight = this.isPlayer ? (this.playerConfig.volumeSliderHeight ?? globalSliderHeight) : globalSliderHeight;
     const muteButtonSize = this.isPlayer ? this.playerConfig.volumeMuteButtonSize : undefined;
     const iconButtonSize = muteButtonSize ?? sliderHeight;
-    const buttonStyle = [
-      sliderHeight ? `height: ${sliderHeight}rem;` : '',
-      iconButtonSize ? `--icon-button-size: ${iconButtonSize}rem;--icon-size: ${iconButtonSize * 0.75}rem;` : '',
-    ].join('');
+    const buttonStyle = iconButtonStyle(sliderHeight, iconButtonSize);
     const sliderStyle = sliderHeight ? `--control-slider-thickness: ${sliderHeight}rem;` : '';
     return html`
       <div class="volume" slim=${this.slim || nothing}>
+        ${this.showUpDownButtons ? this.stepButton('down', buttonStyle) : nothing}
         <sonos-icon-button
           .disabled=${disabled}
           @click=${this.mute}
@@ -71,10 +72,26 @@ class Volume extends LitElement {
           </div>
         </div>
         <div class="percentage-slim" hide=${this.slim && nothing}>${volume}%</div>
+        ${this.showUpDownButtons ? this.stepButton('up', buttonStyle) : nothing}
         <sonos-icon-button hide=${this.store.hidePower()} @click=${this.togglePower} .path=${mdiPower} style=${buttonStyle}></sonos-icon-button>
       </div>
     `;
   }
+
+  private stepButton(direction: 'down' | 'up', style: string) {
+    const name = this.name ?? this.player.name;
+    return html`<sonos-icon-button
+      class="volume-step-button"
+      .disabled=${this.player.ignoreVolume}
+      @click=${direction === 'down' ? this.volumeDown : this.volumeUp}
+      .path=${direction === 'down' ? mdiVolumeMinus : mdiVolumePlus}
+      style=${style}
+      title=${`${direction === 'down' ? 'Decrease' : 'Increase'} volume for ${name}`}
+    ></sonos-icon-button>`;
+  }
+
+  private volumeDown = async () => await this.mediaControlService.volumeDown(this.player, this.updateMembers);
+  private volumeUp = async () => await this.mediaControlService.volumeUp(this.player, this.updateMembers);
 
   private getMax(dynamicThreshold: number) {
     const volume = this.sliderMoving ? this.startVolumeSliderMoving : this.player.getVolume();
@@ -167,6 +184,10 @@ class Volume extends LitElement {
       sonos-icon-button {
         height: 40px;
         align-self: start;
+      }
+
+      .volume-step-button {
+        flex-shrink: 0;
       }
     `;
   }

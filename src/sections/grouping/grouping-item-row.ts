@@ -1,9 +1,7 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
-import { mdiVolumeMinus, mdiVolumePlus } from '@mdi/js';
 import Store from '../../model/store';
 import { GroupingItem } from '../../model/grouping-item';
-import '../../components/icon-button';
 
 class GroupingItemRow extends LitElement {
   @property({ attribute: false }) store!: Store;
@@ -17,9 +15,6 @@ class GroupingItemRow extends LitElement {
     const isCompact = store.config.grouping?.compact || nothing;
     const isSelected = item.isSelected || nothing;
     const hideVolumes = !!store.config.grouping?.hideVolumes;
-    const showVolumeButtons = !!store.config.player?.showVolumeUpAndDownButtons && !hideVolumes;
-    const sliderHeight = store.config.volumeSliderHeight;
-    const buttonStyle = sliderHeight ? `height: ${sliderHeight}rem;--icon-button-size: ${sliderHeight}rem;--icon-size: ${sliderHeight * 0.75}rem;` : '';
     return html`
       <div class="item" selected=${isSelected} modified=${isModified} disabled=${isDisabled} compact=${isCompact}>
         <ha-icon class="icon" selected=${isSelected} .icon="mdi:${item.icon}" @click=${this.handleToggle}></ha-icon>
@@ -30,34 +25,20 @@ class GroupingItemRow extends LitElement {
         }
         <div class="name-and-volume">
           <span class="name">${item.name}</span>
-          <div class="volume-row">
-            <sonos-icon-button
-              class="volume-button"
-              .disabled=${item.player.ignoreVolume}
-              ?hidden=${!showVolumeButtons}
-              @click=${this.volumeDown}
-              .path=${mdiVolumeMinus}
-              style=${buttonStyle}
-              title=${`Decrease volume for ${item.name}`}
-            ></sonos-icon-button>
-            <sonos-volume class="volume" ?hidden=${hideVolumes} .store=${store} .player=${item.player} .updateMembers=${false} .slim=${true}></sonos-volume>
-            <sonos-icon-button
-              class="volume-button"
-              .disabled=${item.player.ignoreVolume}
-              ?hidden=${!showVolumeButtons}
-              @click=${this.volumeUp}
-              .path=${mdiVolumePlus}
-              style=${buttonStyle}
-              title=${`Increase volume for ${item.name}`}
-            ></sonos-icon-button>
-          </div>
+          <sonos-volume
+            class="volume"
+            ?hidden=${hideVolumes}
+            .store=${store}
+            .player=${item.player}
+            .updateMembers=${false}
+            .slim=${true}
+            .showUpDownButtons=${!!store.config.player?.showVolumeUpAndDownButtons}
+            .name=${item.name}
+          ></sonos-volume>
         </div>
       </div>
     `;
   }
-
-  private volumeDown = async () => await this.store.mediaControlService.volumeDown(this.item.player, false);
-  private volumeUp = async () => await this.store.mediaControlService.volumeUp(this.item.player, false);
 
   private handleToggle() {
     this.dispatchEvent(new CustomEvent('toggle-item', { detail: this.item, bubbles: true, composed: true }));
@@ -101,19 +82,9 @@ class GroupingItemRow extends LitElement {
         flex: 1;
         min-width: 0;
       }
-      .volume-row {
-        display: flex;
-        align-items: center;
-      }
       .volume {
         flex: 1;
         min-width: 0;
-      }
-      .volume-button {
-        --icon-button-size: 30px;
-        --icon-size: 20px;
-        height: 40px;
-        flex-shrink: 0;
       }
       .item[selected] .volume {
         --sonos-volume-slider-color: var(--accent-color);

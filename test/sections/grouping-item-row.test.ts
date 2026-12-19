@@ -1,5 +1,5 @@
 import { LitElement } from 'lit';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import '../../src/sections/grouping/grouping-item-row';
 
 afterEach(() => {
@@ -68,45 +68,25 @@ async function renderRowWithConfig(config: unknown, mediaControlService: unknown
   return { root: row.shadowRoot!, player };
 }
 
-it('hides volume buttons in grouping rows by default', async () => {
+it('does not show volume buttons in grouping rows by default', async () => {
   const { root } = await renderRowWithConfig({});
-  const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
-  expect(buttons).toHaveLength(2);
-  expect(buttons.every((button) => button.hidden)).toBe(true);
+  const volume = root.querySelector('sonos-volume') as HTMLElement & { showUpDownButtons: boolean };
+  expect(volume.showUpDownButtons).toBe(false);
 });
 
-it('shows volume buttons in grouping rows when showVolumeUpAndDownButtons is on and steps only that player', async () => {
-  const volumeDown = vi.fn(async () => undefined);
-  const volumeUp = vi.fn(async () => undefined);
-  const { root, player } = await renderRowWithConfig({ player: { showVolumeUpAndDownButtons: true } }, { volumeDown, volumeUp });
-  const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
-  expect(buttons.every((button) => !button.hidden)).toBe(true);
-  expect(buttons.map((button) => button.getAttribute('title'))).toEqual(['Decrease volume for Kitchen', 'Increase volume for Kitchen']);
-
-  buttons[0].click();
-  buttons[1].click();
-  expect(volumeDown).toHaveBeenCalledWith(player, false);
-  expect(volumeUp).toHaveBeenCalledWith(player, false);
+it('shows volume buttons in grouping rows when showVolumeUpAndDownButtons is on', async () => {
+  const { root } = await renderRowWithConfig({ player: { showVolumeUpAndDownButtons: true } });
+  const volume = root.querySelector('sonos-volume') as HTMLElement & { showUpDownButtons: boolean; name: string; updateMembers: boolean };
+  expect(volume.showUpDownButtons).toBe(true);
+  expect(volume.name).toBe('Kitchen');
+  expect(volume.updateMembers).toBe(false);
 });
 
-it('sizes volume buttons with volumeSliderHeight like the volumes section', async () => {
-  const { root } = await renderRowWithConfig({
-    player: { showVolumeUpAndDownButtons: true },
-    volumeSliderHeight: 2,
-  });
-  const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
-  for (const button of buttons) {
-    expect(button.style.height).toBe('2rem');
-    expect(button.style.getPropertyValue('--icon-button-size')).toBe('2rem');
-    expect(button.style.getPropertyValue('--icon-size')).toBe('1.5rem');
-  }
-});
-
-it('hides volume buttons when grouping volumes are hidden', async () => {
+it('hides grouping volumes including buttons when grouping.hideVolumes is on', async () => {
   const { root } = await renderRowWithConfig({
     player: { showVolumeUpAndDownButtons: true },
     grouping: { hideVolumes: true },
   });
-  const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
-  expect(buttons.every((button) => button.hidden)).toBe(true);
+  const volume = root.querySelector('sonos-volume') as HTMLElement;
+  expect(volume.hidden).toBe(true);
 });
