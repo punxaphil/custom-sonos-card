@@ -371,15 +371,28 @@ export class MediaBrowserBrowser extends LitElement {
   // Music Assistant only, and only for types radio can seed from;
   // podcast/radio folders and the Sonos platform keep Play all.
   private renderHeaderPlayMenu() {
-    const item = this.currentItem;
-    if (!this.isMusicAssistant || !item?.media_content_id || !canStartMusicAssistantRadio(item.media_content_id)) {
+    const item = this.headerPlayItem();
+    if (!item) {
       return undefined;
     }
     return html`<sonos-play-menu .hasSelection=${true} .showRadio=${true} @play-menu-action=${this.handleHeaderPlayAction}></sonos-play-menu>`;
   }
 
-  private handleHeaderPlayAction = async (event: CustomEvent<PlayMenuAction>) => {
+  // Navigation updates the path and title before the browse result
+  // arrives, so currentItem can still be the previous folder while the
+  // new one loads (or if it fails). Only offer playback when the item
+  // is the current navigation target, never the stale one.
+  private headerPlayItem(): MediaPlayerItem | undefined {
     const item = this.currentItem;
+    const target = this.navigateIds[this.navigateIds.length - 1]?.media_content_id;
+    if (!this.isMusicAssistant || !item?.media_content_id || item.media_content_id !== target || !canStartMusicAssistantRadio(item.media_content_id)) {
+      return undefined;
+    }
+    return item;
+  }
+
+  private handleHeaderPlayAction = async (event: CustomEvent<PlayMenuAction>) => {
+    const item = this.headerPlayItem();
     if (!item?.media_content_id) {
       return;
     }

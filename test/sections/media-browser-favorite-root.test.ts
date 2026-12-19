@@ -354,3 +354,23 @@ it('hides the header play menu on the Sonos platform and for podcast/radio items
   );
   expect(radio.el.shadowRoot!.querySelector('sonos-play-menu')).toBeNull();
 });
+
+it('hides and rejects the header play menu when currentItem is stale after navigation', async () => {
+  const { el, calls } = await openBrowsedItem(
+    { entityPlatform: 'music_assistant' },
+    { title: 'Album', media_content_id: 'library://album/88', media_content_type: 'album' },
+  );
+  const menu = el.shadowRoot!.querySelector('sonos-play-menu')!;
+  expect(menu).not.toBeNull();
+
+  // Navigated elsewhere, browse result not in yet: currentItem is still
+  // the album, but it is no longer the navigation target.
+  el.navigateIds = [{ media_content_id: 'library://playlist/2', media_content_type: 'playlist', title: 'Other' }];
+  await tick(el);
+  expect(el.shadowRoot!.querySelector('sonos-play-menu')).toBeNull();
+
+  // Even a queued action from the old menu must not play the stale item.
+  menu.dispatchEvent(new CustomEvent('play-menu-action', { detail: { enqueue: 'replace' } }));
+  await tick(el);
+  expect(calls).toEqual([]);
+});
