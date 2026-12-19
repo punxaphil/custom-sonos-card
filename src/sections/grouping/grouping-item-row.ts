@@ -14,6 +14,7 @@ class GroupingItemRow extends LitElement {
     const isDisabled = item.isDisabled || applying || nothing;
     const isCompact = store.config.grouping?.compact || nothing;
     const isSelected = item.isSelected || nothing;
+    const hideVolumes = !!store.config.grouping?.hideVolumes;
     return html`
       <div class="item" selected=${isSelected} modified=${isModified} disabled=${isDisabled} compact=${isCompact}>
         <ha-icon class="icon" selected=${isSelected} .icon="mdi:${item.icon}" @click=${this.handleToggle}></ha-icon>
@@ -26,11 +27,13 @@ class GroupingItemRow extends LitElement {
           <span class="name">${item.name}</span>
           <sonos-volume
             class="volume"
-            ?hidden=${!!store.config.grouping?.hideVolumes}
+            ?hidden=${hideVolumes}
             .store=${store}
             .player=${item.player}
             .updateMembers=${false}
             .slim=${true}
+            .showUpDownButtons=${!!store.config.player?.showVolumeUpAndDownButtons}
+            .name=${item.name}
           ></sonos-volume>
         </div>
       </div>
@@ -77,6 +80,11 @@ class GroupingItemRow extends LitElement {
         display: flex;
         flex-direction: column;
         flex: 1;
+        min-width: 0;
+      }
+      .volume {
+        flex: 1;
+        min-width: 0;
       }
       .item[selected] .volume {
         --sonos-volume-slider-color: var(--accent-color);

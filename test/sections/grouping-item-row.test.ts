@@ -50,3 +50,43 @@ it('hides custom icons when grouping.showCustomIcons is false', async () => {
   const icons = [...row.shadowRoot!.querySelectorAll('.icon')] as (HTMLElement & { icon: string })[];
   expect(icons.map((icon) => icon.icon)).toEqual(['mdi:check-circle']);
 });
+
+async function renderRowWithConfig(config: unknown, mediaControlService: unknown = {}) {
+  const row = document.createElement('sonos-grouping-item-row') as LitElement & { store: unknown; item: unknown };
+  const player = { attributes: {}, ignoreVolume: false };
+  row.store = { config, mediaControlService };
+  row.item = {
+    name: 'Kitchen',
+    icon: 'check-circle',
+    isSelected: true,
+    isModified: false,
+    isDisabled: false,
+    player,
+  };
+  document.body.append(row);
+  await row.updateComplete;
+  return { root: row.shadowRoot!, player };
+}
+
+it('does not show volume buttons in grouping rows by default', async () => {
+  const { root } = await renderRowWithConfig({});
+  const volume = root.querySelector('sonos-volume') as HTMLElement & { showUpDownButtons: boolean };
+  expect(volume.showUpDownButtons).toBe(false);
+});
+
+it('shows volume buttons in grouping rows when showVolumeUpAndDownButtons is on', async () => {
+  const { root } = await renderRowWithConfig({ player: { showVolumeUpAndDownButtons: true } });
+  const volume = root.querySelector('sonos-volume') as HTMLElement & { showUpDownButtons: boolean; name: string; updateMembers: boolean };
+  expect(volume.showUpDownButtons).toBe(true);
+  expect(volume.name).toBe('Kitchen');
+  expect(volume.updateMembers).toBe(false);
+});
+
+it('hides grouping volumes including buttons when grouping.hideVolumes is on', async () => {
+  const { root } = await renderRowWithConfig({
+    player: { showVolumeUpAndDownButtons: true },
+    grouping: { hideVolumes: true },
+  });
+  const volume = root.querySelector('sonos-volume') as HTMLElement;
+  expect(volume.hidden).toBe(true);
+});

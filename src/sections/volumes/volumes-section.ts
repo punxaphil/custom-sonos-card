@@ -2,11 +2,11 @@ import { css, html, LitElement, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import Store from '../../model/store';
 import { until } from 'lit-html/directives/until.js';
-import { mdiCog, mdiVolumeMinus, mdiVolumePlus } from '@mdi/js';
+import { mdiCog } from '@mdi/js';
 import { MediaPlayer } from '../../model/media-player';
 import { HassEntity } from 'home-assistant-js-websocket';
 import { getEntityNameWithoutDevice } from '../../utils/entity-name-utils';
-import { getSpeakerList } from '../../utils/utils';
+import { getSpeakerList, iconButtonStyle } from '../../utils/utils';
 import './sleep-timer';
 import '../../components/icon-button';
 
@@ -29,11 +29,9 @@ export class Volumes extends LitElement {
     const { labelForAllSlider, hideCogwheel } = this.store.config.volumes ?? {};
     const { showVolumeUpAndDownButtons } = this.store.config.player ?? {};
     const name = updateMembers ? (labelForAllSlider ?? 'All') : player.name;
-    const volDown = async () => await this.store.mediaControlService.volumeDown(player, updateMembers);
-    const volUp = async () => await this.store.mediaControlService.volumeUp(player, updateMembers);
     const hideSwitches = updateMembers || !this.showSwitches[player.id];
     const sliderHeight = this.store.config.volumeSliderHeight;
-    const buttonStyle = sliderHeight ? `height: ${sliderHeight}rem;--icon-button-size: ${sliderHeight}rem;--icon-size: ${sliderHeight * 0.75}rem;` : '';
+    const buttonStyle = iconButtonStyle(sliderHeight);
     return html` <div class="row">
       <div class="volume-name">
         ${
@@ -49,21 +47,13 @@ export class Volumes extends LitElement {
         }
       </div>
       <div class="slider-row">
-        <sonos-icon-button
-          .disabled=${player.ignoreVolume}
-          ?hidden=${!showVolumeUpAndDownButtons}
-          @click=${volDown}
-          .path=${mdiVolumeMinus}
-          style=${buttonStyle}
-        ></sonos-icon-button>
-        <sonos-volume .store=${this.store} .player=${player} .updateMembers=${updateMembers}></sonos-volume>
-        <sonos-icon-button
-          .disabled=${player.ignoreVolume}
-          ?hidden=${!showVolumeUpAndDownButtons}
-          @click=${volUp}
-          .path=${mdiVolumePlus}
-          style=${buttonStyle}
-        ></sonos-icon-button>
+        <sonos-volume
+          .store=${this.store}
+          .player=${player}
+          .updateMembers=${updateMembers}
+          .showUpDownButtons=${!!showVolumeUpAndDownButtons}
+          .name=${name}
+        ></sonos-volume>
         <sonos-icon-button
           ?hidden=${updateMembers || !!hideCogwheel}
           @click=${() => this.toggleShowSwitches(player)}

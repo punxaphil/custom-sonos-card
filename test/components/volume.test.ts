@@ -42,3 +42,46 @@ describe('volume threshold warning', () => {
     expect(slider.classList.contains('over-threshold')).toBe(true);
   });
 });
+
+describe('volume up and down buttons', () => {
+  async function renderWithButtons(config: Partial<CardConfig> = {}, showUpDownButtons = true) {
+    const volumeDown = vi.fn().mockResolvedValue(undefined);
+    const volumeUp = vi.fn().mockResolvedValue(undefined);
+    const player = { name: 'Kitchen', ignoreVolume: false, getVolume: () => 10, isMemberMuted: () => false, isGroupMuted: () => false };
+    const element = document.createElement('sonos-volume') as LitElement;
+    Object.assign(element, {
+      store: { config, hidePower: () => true, mediaControlService: { volumeDown, volumeUp } },
+      player,
+      updateMembers: false,
+      showUpDownButtons,
+      name: 'Kitchen',
+    });
+    document.body.append(element);
+    await element.updateComplete;
+    const buttons = [...element.shadowRoot!.querySelectorAll('.volume-step-button')] as HTMLElement[];
+    return { buttons, player, volumeDown, volumeUp };
+  }
+
+  it('renders no step buttons by default', async () => {
+    const { buttons } = await renderWithButtons({}, false);
+    expect(buttons).toHaveLength(0);
+  });
+
+  it('steps only this player and names the buttons', async () => {
+    const { buttons, player, volumeDown, volumeUp } = await renderWithButtons();
+    expect(buttons.map((button) => button.getAttribute('title'))).toEqual(['Decrease volume for Kitchen', 'Increase volume for Kitchen']);
+    buttons[0].click();
+    buttons[1].click();
+    expect(volumeDown).toHaveBeenCalledWith(player, false);
+    expect(volumeUp).toHaveBeenCalledWith(player, false);
+  });
+
+  it('sizes step buttons with volumeSliderHeight like the mute button', async () => {
+    const { buttons } = await renderWithButtons({ volumeSliderHeight: 2 });
+    for (const button of buttons) {
+      expect(button.style.height).toBe('2rem');
+      expect(button.style.getPropertyValue('--icon-button-size')).toBe('2rem');
+      expect(button.style.getPropertyValue('--icon-size')).toBe('1.5rem');
+    }
+  });
+});

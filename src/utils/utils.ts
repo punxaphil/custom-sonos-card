@@ -152,3 +152,7 @@ export function findPlayer(mediaPlayers: MediaPlayer[], playerId: string | undef
 export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+export function iconButtonStyle(height?: number, size: number | undefined = height) {
+  return [height ? `height: ${height}rem;` : '', size ? `--icon-button-size: ${size}rem;--icon-size: ${size * 0.75}rem;` : ''].join('');
+}
