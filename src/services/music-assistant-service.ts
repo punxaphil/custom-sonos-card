@@ -329,9 +329,31 @@ export class MusicAssistantService {
     }
   }
 
+  /**
+   * The Music Assistant integration creates a "favorite current song"
+   * button per player on the same device as the media_player entity.
+   * Find it in the entity registry by device and translation key: the
+   * entity_id is generated from the translated name, so matching
+   * "favorite_current_song" in the entity_id silently fails on
+   * non-English Home Assistant installs (#935). When the translation
+   * key is missing, a single Music Assistant button on the device can
+   * only be this one.
+   */
+  private getFavoriteButtonEntityId(mediaPlayer: MediaPlayer): string | undefined {
+    const entities = this.hass.entities ?? {};
+    const deviceId = entities[mediaPlayer.id]?.device_id;
+    if (!deviceId) {
+      return undefined;
+    }
+    const buttons = Object.values(entities).filter(
+      (entry) => entry.device_id === deviceId && entry.platform === 'music_assistant' && entry.entity_id.startsWith('button.'),
+    );
+    return buttons.find((entry) => entry.translation_key === 'favorite_current_song')?.entity_id ?? (buttons.length === 1 ? buttons[0].entity_id : undefined);
+  }
+
   async favoriteCurrentSong(mediaPlayer: MediaPlayer): Promise<boolean> {
     try {
-      const buttonEntity = await this.findRelatedEntityId(mediaPlayer, 'button', 'favorite_current_song');
+      const buttonEntity = this.getFavoriteButtonEntityId(mediaPlayer) ?? (await this.findRelatedEntityId(mediaPlayer, 'button', 'favorite_current_song'));
       if (buttonEntity) {
         await this.hass.callService('button', 'press', { entity_id: buttonEntity });
         return true;
@@ -345,6 +367,27 @@ export class MusicAssistantService {
 
   async unfavoriteCurrentSong(mediaPlayer: MediaPlayer): Promise<boolean> {
     try {
+      // mass_queue's unfavorite_current_item passes the provider item id
+      // of streaming tracks (e.g. a Spotify id) as library_item_id, which
+      // Music Assistant rejects with "invalid literal for int()" (#936).
+      // Resolve the library item from the queue's current item instead,
+      // the same way search hearts remove favourites, and only fall back
+      // to the mass_queue service when that is not possible (no current
+      // queue item, or mass_queue not configured for send_command).
+      const currentItem = await this.getCurrentQueueMediaItem(mediaPlayer);
+      const massQueueConfigEntryId = currentItem ? await this.discoverMassQueueConfigEntryId() : null;
+      if (currentItem?.uri && currentItem.media_type && massQueueConfigEntryId) {
+        const removed = await this.removeFromFavorites(
+          massQueueConfigEntryId,
+          currentItem.uri,
+          currentItem.media_type as MusicAssistantMediaType,
+          currentItem.item_id,
+          currentItem.provider,
+        );
+        if (removed) {
+          return true;
+        }
+      }
       await this.hass.callService('mass_queue', 'unfavorite_current_item', {
         entity: mediaPlayer.id,
       });
@@ -352,6 +395,22 @@ export class MusicAssistantService {
     } catch (e) {
       console.warn('Error unfavoriting current song', e);
       return false;
+    }
+  }
+
+  private async getCurrentQueueMediaItem(mediaPlayer: MediaPlayer): Promise<MusicAssistantQueueItem['media_item'] | null> {
+    try {
+      const ret = await this.hass.callWS<MusicAssistantQueueResponse>({
+        type: 'call_service',
+        domain: 'music_assistant',
+        service: 'get_queue',
+        target: { entity_id: mediaPlayer.id },
+        return_response: true,
+      });
+      return ret.response[mediaPlayer.id]?.current_item?.media_item ?? null;
+    } catch (e) {
+      console.warn('Error getting current queue item', e);
+      return null;
     }
   }
 
