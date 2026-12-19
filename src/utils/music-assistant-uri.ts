@@ -23,6 +23,16 @@ export function getMusicAssistantFavoriteMediaType(uri: string | undefined): Mus
   return FAVORITE_MEDIA_TYPES.find((mediaType) => mediaType === match[2]);
 }
 
+// Media types Music Assistant can start a radio (endless mix) from.
+// Podcast and radio items are favouritable but have no similar-tracks
+// seed, matching the search view, which hides Start Radio for podcasts.
+const RADIO_MEDIA_TYPES: MusicAssistantFavoriteMediaType[] = ['track', 'album', 'artist', 'playlist'];
+
+export function canStartMusicAssistantRadio(uri: string | undefined): boolean {
+  const mediaType = getMusicAssistantFavoriteMediaType(uri);
+  return !!mediaType && RADIO_MEDIA_TYPES.includes(mediaType);
+}
+
 export function getMusicAssistantItemIdentity(uri: string, mediaType: MusicAssistantMediaType) {
   const match = /^([\w-]+):\/\/([^/]+)\/(.+)$/.exec(uri);
   if (!match || match[2] !== mediaType) {

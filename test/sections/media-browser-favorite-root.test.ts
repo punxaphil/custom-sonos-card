@@ -284,3 +284,93 @@ it('a heart toggle survives a remount within the cache TTL', async () => {
   await tick(second);
   expect((second as unknown as { favoriteUris: Set<string> }).favoriteUris.has('library://playlist/1')).toBe(false);
 });
+
+async function openBrowsedItem(config: unknown, current: Record<string, unknown>) {
+  const calls: Array<{ domain: string; service: string; data: Record<string, unknown> }> = [];
+  const store = maStore(config, { massQueueLoaded: true });
+  (store.hass as unknown as { callService: unknown }).callService = async (domain: string, service: string, data: Record<string, unknown>) => {
+    calls.push({ domain, service, data });
+    return {};
+  };
+  const el = document.createElement('sonos-media-browser-browser') as MediaBrowserBrowser;
+  el.store = store as never;
+  document.body.append(el);
+  await tick(el);
+  await tick(el);
+  el.navigateToFavorite({ title: current.title, media_content_id: current.media_content_id, media_content_type: current.media_content_type } as never);
+  await tick(el);
+  const browse = el.shadowRoot!.querySelector('sonos-ha-media-player-browse')!;
+  browse.dispatchEvent(
+    new CustomEvent('media-browsed', {
+      detail: {
+        ids: el.navigateIds,
+        current: { children: [], ...current },
+      },
+    }),
+  );
+  await tick(el);
+  return { el, calls };
+}
+
+it('shows the header play menu with Start Radio for a Music Assistant album and plays radio mode', async () => {
+  const { el, calls } = await openBrowsedItem(
+    { entityPlatform: 'music_assistant' },
+    { title: 'Album', media_content_id: 'library://album/88', media_content_type: 'album' },
+  );
+  const menu = el.shadowRoot!.querySelector('sonos-play-menu') as unknown as { hasSelection: boolean; showRadio: boolean } & HTMLElement;
+  expect(menu).not.toBeNull();
+  expect(menu.hasSelection).toBe(true);
+  expect(menu.showRadio).toBe(true);
+
+  let selected = false;
+  el.addEventListener('item-selected', () => (selected = true));
+  menu.dispatchEvent(new CustomEvent('play-menu-action', { detail: { enqueue: 'play', radioMode: true } }));
+  await tick(el);
+  expect(calls).toEqual([
+    {
+      domain: 'music_assistant',
+      service: 'play_media',
+      data: { entity_id: 'media_player.kok', media_id: ['library://album/88'], enqueue: 'play', radio_mode: true },
+    },
+  ]);
+  expect(selected).toBe(true);
+});
+
+it('hides the header play menu on the Sonos platform and for podcast/radio items', async () => {
+  const sonos = await openBrowsedItem({}, { title: 'Album', media_content_id: 'library://album/88', media_content_type: 'album' });
+  expect(sonos.el.shadowRoot!.querySelector('sonos-play-menu')).toBeNull();
+  sonos.el.remove();
+
+  const podcast = await openBrowsedItem(
+    { entityPlatform: 'music_assistant' },
+    { title: 'Podcast', media_content_id: 'library://podcast/1', media_content_type: 'podcast' },
+  );
+  expect(podcast.el.shadowRoot!.querySelector('sonos-play-menu')).toBeNull();
+  podcast.el.remove();
+
+  const radio = await openBrowsedItem(
+    { entityPlatform: 'music_assistant' },
+    { title: 'Radio', media_content_id: 'library://radio/1', media_content_type: 'radio' },
+  );
+  expect(radio.el.shadowRoot!.querySelector('sonos-play-menu')).toBeNull();
+});
+
+it('hides and rejects the header play menu when currentItem is stale after navigation', async () => {
+  const { el, calls } = await openBrowsedItem(
+    { entityPlatform: 'music_assistant' },
+    { title: 'Album', media_content_id: 'library://album/88', media_content_type: 'album' },
+  );
+  const menu = el.shadowRoot!.querySelector('sonos-play-menu')!;
+  expect(menu).not.toBeNull();
+
+  // Navigated elsewhere, browse result not in yet: currentItem is still
+  // the album, but it is no longer the navigation target.
+  el.navigateIds = [{ media_content_id: 'library://playlist/2', media_content_type: 'playlist', title: 'Other' }];
+  await tick(el);
+  expect(el.shadowRoot!.querySelector('sonos-play-menu')).toBeNull();
+
+  // Even a queued action from the old menu must not play the stale item.
+  menu.dispatchEvent(new CustomEvent('play-menu-action', { detail: { enqueue: 'replace' } }));
+  await tick(el);
+  expect(calls).toEqual([]);
+});
