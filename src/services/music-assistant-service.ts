@@ -400,19 +400,22 @@ export class MusicAssistantService {
 
   /**
    * The mass_queue entry to send commands to for this player, but only
-   * when there is exactly one: with several Music Assistant instances
-   * the first entry may belong to another instance, and a library id
-   * resolved there could remove the wrong favourite. Discovery failure
-   * also returns null so the caller falls back to the entity-targeted
-   * mass_queue service, which routes to the player's own instance.
+   * when association is certain: exactly one loaded Music Assistant
+   * entry and exactly one loaded mass_queue entry. With several Music
+   * Assistant servers, a lone mass_queue entry may belong to another
+   * server than the player's, and a library id resolved there could
+   * remove the wrong favourite. Discovery failure also returns null
+   * so the caller falls back to the entity-targeted mass_queue
+   * service, which routes to the player's own instance.
    */
   private async discoverSingleMassQueueConfigEntryId(): Promise<string | null> {
     try {
       const entries = await this.hass.callWS<ConfigEntry[]>({
         type: 'config_entries/get',
       });
+      const musicAssistantEntries = entries.filter((entry) => entry.domain === 'music_assistant' && entry.state === 'loaded');
       const massQueueEntries = entries.filter((entry) => entry.domain === 'mass_queue' && entry.state === 'loaded');
-      return massQueueEntries.length === 1 ? massQueueEntries[0].entry_id : null;
+      return musicAssistantEntries.length === 1 && massQueueEntries.length === 1 ? massQueueEntries[0].entry_id : null;
     } catch (e) {
       console.warn('Error discovering mass_queue config entry', e);
       return null;

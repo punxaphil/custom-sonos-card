@@ -384,7 +384,10 @@ describe('player heart button', () => {
   it('unfavorites a streaming track via its resolved library item id', async () => {
     callWS.mockImplementation(async (request) => {
       if (request.type === 'config_entries/get') {
-        return [{ entry_id: 'mass-queue-entry', domain: 'mass_queue', state: 'loaded' }];
+        return [
+          { entry_id: 'music-assistant-entry', domain: 'music_assistant', state: 'loaded' },
+          { entry_id: 'mass-queue-entry', domain: 'mass_queue', state: 'loaded' },
+        ];
       }
       if (request.service === 'get_queue') {
         return {
@@ -421,5 +424,31 @@ describe('player heart button', () => {
       config_entry_id: 'mass-queue-entry',
     });
     expect(callService).not.toHaveBeenCalledWith('mass_queue', 'unfavorite_current_item', expect.anything());
+  });
+
+  it('falls back to the entity-targeted service with several Music Assistant servers', async () => {
+    callWS.mockImplementation(async (request) => {
+      if (request.type === 'config_entries/get') {
+        return [
+          { entry_id: 'music-assistant-a', domain: 'music_assistant', state: 'loaded' },
+          { entry_id: 'music-assistant-b', domain: 'music_assistant', state: 'loaded' },
+          { entry_id: 'mass-queue-entry', domain: 'mass_queue', state: 'loaded' },
+        ];
+      }
+      if (request.service === 'get_queue') {
+        return {
+          response: {
+            'media_player.studiekamer': {
+              current_item: { media_item: { media_type: 'track', uri: 'library://track/47', favorite: true } },
+            },
+          },
+        };
+      }
+      throw new Error(`Unexpected request ${JSON.stringify(request)}`);
+    });
+
+    expect(await service.unfavoriteCurrentSong(player)).toBe(true);
+    expect(callService).toHaveBeenCalledWith('mass_queue', 'unfavorite_current_item', { entity: player.id });
+    expect(callService).not.toHaveBeenCalledWith('mass_queue', 'send_command', expect.anything());
   });
 });
