@@ -375,7 +375,7 @@ export class MusicAssistantService {
       // to the mass_queue service when that is not possible (no current
       // queue item, or mass_queue not configured for send_command).
       const currentItem = await this.getCurrentQueueMediaItem(mediaPlayer);
-      const massQueueConfigEntryId = currentItem ? await this.discoverMassQueueConfigEntryId() : null;
+      const massQueueConfigEntryId = currentItem ? await this.discoverSingleMassQueueConfigEntryId() : null;
       if (currentItem?.uri && currentItem.media_type && massQueueConfigEntryId) {
         const removed = await this.removeFromFavorites(
           massQueueConfigEntryId,
@@ -395,6 +395,27 @@ export class MusicAssistantService {
     } catch (e) {
       console.warn('Error unfavoriting current song', e);
       return false;
+    }
+  }
+
+  /**
+   * The mass_queue entry to send commands to for this player, but only
+   * when there is exactly one: with several Music Assistant instances
+   * the first entry may belong to another instance, and a library id
+   * resolved there could remove the wrong favourite. Discovery failure
+   * also returns null so the caller falls back to the entity-targeted
+   * mass_queue service, which routes to the player's own instance.
+   */
+  private async discoverSingleMassQueueConfigEntryId(): Promise<string | null> {
+    try {
+      const entries = await this.hass.callWS<ConfigEntry[]>({
+        type: 'config_entries/get',
+      });
+      const massQueueEntries = entries.filter((entry) => entry.domain === 'mass_queue' && entry.state === 'loaded');
+      return massQueueEntries.length === 1 ? massQueueEntries[0].entry_id : null;
+    } catch (e) {
+      console.warn('Error discovering mass_queue config entry', e);
+      return null;
     }
   }
 
@@ -659,7 +680,7 @@ export class MusicAssistantService {
     returnResponse = false,
   ): Promise<T | undefined> {
     if (returnResponse) {
-      const ret = await this.hass.callWS<{ response: { response: T } }>({
+      const ret = await this.hass.callWS<{ response: { response?: T; result?: T } }>({
         type: 'call_service',
         domain: 'mass_queue',
         service: 'send_command',
@@ -670,7 +691,9 @@ export class MusicAssistantService {
         },
         return_response: true,
       });
-      return ret.response.response;
+      // mass_queue versions differ: older return {response: ...},
+      // newer {result: ...}. Accept both.
+      return ret.response.response ?? ret.response.result;
     }
     await this.hass.callService('mass_queue', 'send_command', {
       command,

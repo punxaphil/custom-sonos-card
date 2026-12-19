@@ -398,7 +398,7 @@ describe('player heart button', () => {
         };
       }
       if (request.service === 'send_command' && request.service_data.command === 'music/get_library_item') {
-        return { response: { response: { item_id: '47' } } };
+        return { response: { result: { item_id: '47' } } };
       }
       throw new Error(`Unexpected request ${JSON.stringify(request)}`);
     });
