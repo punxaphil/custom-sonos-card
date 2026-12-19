@@ -346,7 +346,7 @@ player:
   showChannel: true # default is false. Will show the channel (if available) in the player section. This can for instance be the radio station name.
   showFastForwardAndRewindButtons: true # default is false, shows fast-forward and rewind buttons
   showSource: true # default is false. Will show the source (if available) in the player section.
-  showVolumeUpAndDownButtons: true # default is false, shows buttons for increasing and decreasing volume
+  showVolumeUpAndDownButtons: true # default is false, shows buttons for increasing and decreasing volume in the player, volumes and grouping sections
   stopInsteadOfPause: true # default is false. Will show the stop button instead of the pause button when media is playing.
 ```
 

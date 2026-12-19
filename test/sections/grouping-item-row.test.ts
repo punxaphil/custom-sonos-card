@@ -1,5 +1,5 @@
 import { LitElement } from 'lit';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import '../../src/sections/grouping/grouping-item-row';
 
 afterEach(() => {
@@ -49,4 +49,50 @@ it('hides custom icons when grouping.showCustomIcons is false', async () => {
   await row.updateComplete;
   const icons = [...row.shadowRoot!.querySelectorAll('.icon')] as (HTMLElement & { icon: string })[];
   expect(icons.map((icon) => icon.icon)).toEqual(['mdi:check-circle']);
+});
+
+async function renderRowWithConfig(config: unknown, mediaControlService: unknown = {}) {
+  const row = document.createElement('sonos-grouping-item-row') as LitElement & { store: unknown; item: unknown };
+  const player = { attributes: {}, ignoreVolume: false };
+  row.store = { config, mediaControlService };
+  row.item = {
+    name: 'Kitchen',
+    icon: 'check-circle',
+    isSelected: true,
+    isModified: false,
+    isDisabled: false,
+    player,
+  };
+  document.body.append(row);
+  await row.updateComplete;
+  return { root: row.shadowRoot!, player };
+}
+
+it('hides volume buttons in grouping rows by default', async () => {
+  const { root } = await renderRowWithConfig({});
+  const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
+  expect(buttons).toHaveLength(2);
+  expect(buttons.every((button) => button.hidden)).toBe(true);
+});
+
+it('shows volume buttons in grouping rows when showVolumeUpAndDownButtons is on and steps only that player', async () => {
+  const volumeDown = vi.fn(async () => undefined);
+  const volumeUp = vi.fn(async () => undefined);
+  const { root, player } = await renderRowWithConfig({ player: { showVolumeUpAndDownButtons: true } }, { volumeDown, volumeUp });
+  const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
+  expect(buttons.every((button) => !button.hidden)).toBe(true);
+
+  buttons[0].click();
+  buttons[1].click();
+  expect(volumeDown).toHaveBeenCalledWith(player, false);
+  expect(volumeUp).toHaveBeenCalledWith(player, false);
+});
+
+it('hides volume buttons when grouping volumes are hidden', async () => {
+  const { root } = await renderRowWithConfig({
+    player: { showVolumeUpAndDownButtons: true },
+    grouping: { hideVolumes: true },
+  });
+  const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
+  expect(buttons.every((button) => button.hidden)).toBe(true);
 });
