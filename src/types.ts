@@ -385,6 +385,8 @@ export interface MusicAssistantQueueItem {
   media_item: {
     media_type: string;
     uri: string;
+    item_id?: string;
+    provider?: string;
     name: string;
     version: string;
     image: string | null;

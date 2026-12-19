@@ -331,3 +331,124 @@ describe('Music Assistant podcasts', () => {
     expect(callService).toHaveBeenCalledWith('music_assistant', 'play_media', { entity_id: player.id, media_id: [uri], enqueue: 'next' });
   });
 });
+
+describe('player heart button', () => {
+  const callWS = vi.fn();
+  const callService = vi.fn();
+  const hass: HomeAssistant = Object.create(null);
+  hass.callWS = callWS;
+  hass.callService = callService;
+  hass.states = {};
+  const service = new MusicAssistantService(hass);
+  const player = new MediaPlayer(
+    {
+      entity_id: 'media_player.studiekamer',
+      state: 'playing',
+      attributes: { platform: 'music_assistant' },
+      last_changed: '',
+      last_updated: '',
+      context: { id: '', parent_id: null, user_id: null },
+    },
+    { type: 'custom:maxi-media-player' },
+  );
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('finds the favorite button by translation key when the entity_id is translated', async () => {
+    hass.entities = {
+      'media_player.studiekamer': { entity_id: 'media_player.studiekamer', device_id: 'device-1', platform: 'music_assistant', labels: [] },
+      'button.studiekamer_studiekamer_huidig_nummer_als_favoriet_markeren': {
+        entity_id: 'button.studiekamer_studiekamer_huidig_nummer_als_favoriet_markeren',
+        device_id: 'device-1',
+        platform: 'music_assistant',
+        translation_key: 'favorite_current_song',
+        labels: [],
+      },
+      'button.other_player_favorite_current_song': {
+        entity_id: 'button.other_player_favorite_current_song',
+        device_id: 'device-2',
+        platform: 'music_assistant',
+        translation_key: 'favorite_current_song',
+        labels: [],
+      },
+    };
+
+    expect(await service.favoriteCurrentSong(player)).toBe(true);
+    expect(callService).toHaveBeenCalledWith('button', 'press', {
+      entity_id: 'button.studiekamer_studiekamer_huidig_nummer_als_favoriet_markeren',
+    });
+  });
+
+  it('unfavorites a streaming track via its resolved library item id', async () => {
+    callWS.mockImplementation(async (request) => {
+      if (request.type === 'config_entries/get') {
+        return [
+          { entry_id: 'music-assistant-entry', domain: 'music_assistant', state: 'loaded' },
+          { entry_id: 'mass-queue-entry', domain: 'mass_queue', state: 'loaded' },
+        ];
+      }
+      if (request.service === 'get_queue') {
+        return {
+          response: {
+            'media_player.studiekamer': {
+              current_item: {
+                media_item: { media_type: 'track', uri: 'spotify://track/5iX7aAVoO3dzUOZ1eAvg6f', favorite: true },
+              },
+            },
+          },
+        };
+      }
+      if (request.service === 'send_command' && request.service_data.command === 'music/get_library_item') {
+        return { response: { result: { item_id: '47' } } };
+      }
+      throw new Error(`Unexpected request ${JSON.stringify(request)}`);
+    });
+
+    expect(await service.unfavoriteCurrentSong(player)).toBe(true);
+    expect(callWS).toHaveBeenCalledWith(
+      expect.objectContaining({
+        service: 'send_command',
+        service_data: {
+          command: 'music/get_library_item',
+          data: { media_type: 'track', item_id: '5iX7aAVoO3dzUOZ1eAvg6f', provider_instance_id_or_domain: 'spotify' },
+          config_entry_id: 'mass-queue-entry',
+        },
+        return_response: true,
+      }),
+    );
+    expect(callService).toHaveBeenCalledWith('mass_queue', 'send_command', {
+      command: 'music/favorites/remove_item',
+      data: { media_type: 'track', library_item_id: '47' },
+      config_entry_id: 'mass-queue-entry',
+    });
+    expect(callService).not.toHaveBeenCalledWith('mass_queue', 'unfavorite_current_item', expect.anything());
+  });
+
+  it('falls back to the entity-targeted service with several Music Assistant servers', async () => {
+    callWS.mockImplementation(async (request) => {
+      if (request.type === 'config_entries/get') {
+        return [
+          { entry_id: 'music-assistant-a', domain: 'music_assistant', state: 'loaded' },
+          { entry_id: 'music-assistant-b', domain: 'music_assistant', state: 'loaded' },
+          { entry_id: 'mass-queue-entry', domain: 'mass_queue', state: 'loaded' },
+        ];
+      }
+      if (request.service === 'get_queue') {
+        return {
+          response: {
+            'media_player.studiekamer': {
+              current_item: { media_item: { media_type: 'track', uri: 'library://track/47', favorite: true } },
+            },
+          },
+        };
+      }
+      throw new Error(`Unexpected request ${JSON.stringify(request)}`);
+    });
+
+    expect(await service.unfavoriteCurrentSong(player)).toBe(true);
+    expect(callService).toHaveBeenCalledWith('mass_queue', 'unfavorite_current_item', { entity: player.id });
+    expect(callService).not.toHaveBeenCalledWith('mass_queue', 'send_command', expect.anything());
+  });
+});

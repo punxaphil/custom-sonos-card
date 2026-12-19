@@ -19,14 +19,18 @@ class PlayingBars extends LitElement {
 
   static get styles() {
     return css`
+      /* Animate transform, not height: height forces layout/paint every
+         frame (constant ~10-15% CPU in Safari/WebKit, maxi #210), while
+         scaleY is GPU-composited. Fixed 1rem height scaled 0.15-1 gives
+         the same 0.15rem-1rem bars. */
       @keyframes sound {
         0% {
           opacity: 0.35;
-          height: 0.15rem;
+          transform: scaleY(0.15);
         }
         100% {
           opacity: 1;
-          height: 1rem;
+          transform: scaleY(1);
         }
       }
 
@@ -44,7 +48,9 @@ class PlayingBars extends LitElement {
       .bars > div {
         background: var(--secondary-text-color);
         bottom: 0;
-        height: 0.15rem;
+        height: 1rem;
+        transform-origin: bottom;
+        will-change: transform;
         position: absolute;
         width: 0.15rem;
         animation: sound 0ms -800ms linear infinite alternate;
