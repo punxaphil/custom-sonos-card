@@ -16,6 +16,8 @@ export class QueueHeader extends LitElement {
   @property({ type: Boolean }) selectMode = false;
   @property({ type: Boolean }) hasSelection = false;
   @property({ type: Boolean }) operationRunning = false;
+  /** Queue list unavailable (e.g. mass_queue missing): keep autoplay, hide queue actions. */
+  @property({ type: Boolean }) queueUnavailable = false;
   @property({ attribute: false }) store!: Store;
 
   render() {
@@ -31,8 +33,13 @@ export class QueueHeader extends LitElement {
           <span class="player-name" ?hidden=${hideActivePlayerName}>${playerName}</span>
         </div>
         <div class="header-icons">
-          <sonos-queue-search .items=${this.items} .selectMode=${this.selectMode} @queue-search-action=${this.onSearchAction}></sonos-queue-search>
-          <div ?hidden=${!this.selectMode}>
+          <sonos-queue-search
+            ?hidden=${this.queueUnavailable}
+            .items=${this.items}
+            .selectMode=${this.selectMode}
+            @queue-search-action=${this.onSearchAction}
+          ></sonos-queue-search>
+          <div ?hidden=${!this.selectMode || this.queueUnavailable}>
             <sonos-selection-actions
               .hasSelection=${this.hasSelection}
               .disabled=${this.operationRunning}
@@ -58,11 +65,13 @@ export class QueueHeader extends LitElement {
               <span class="all-label">*</span>
             </div>
           </div>
-          <div ?hidden=${this.selectMode}>
-            <sonos-shuffle .store=${this.store}></sonos-shuffle>
-            <sonos-repeat .store=${this.store}></sonos-repeat>
+          <div ?hidden=${this.selectMode && !this.queueUnavailable}>
+            <sonos-shuffle ?hidden=${this.queueUnavailable} .store=${this.store}></sonos-shuffle>
+            <sonos-repeat ?hidden=${this.queueUnavailable} .store=${this.store}></sonos-repeat>
+            <sonos-autoplay .store=${this.store}></sonos-autoplay>
           </div>
           <sonos-icon-button
+            ?hidden=${this.queueUnavailable}
             .path=${mdiCheckboxMultipleMarkedOutline}
             @click=${() => this.dispatchAction({ type: 'toggle-select-mode' })}
             ?selected=${this.selectMode}

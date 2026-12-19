@@ -62,6 +62,10 @@ class IconButton extends LitElement {
       button:active::before {
         opacity: 0.12;
       }
+      button:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: -2px;
+      }
       button:disabled {
         cursor: default;
         opacity: 0.38;

@@ -8,6 +8,7 @@ import './components/footer';
 import './editor/editor';
 import './components/shuffle';
 import './components/repeat';
+import './components/autoplay';
 import './components/source';
 import { ACTIVE_PLAYER_EVENT, CALL_MEDIA_DONE, CALL_MEDIA_STARTED } from './constants';
 import { when } from 'lit/directives/when.js';

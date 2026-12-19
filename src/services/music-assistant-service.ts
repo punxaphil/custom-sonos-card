@@ -313,6 +313,64 @@ export class MusicAssistantService {
     return mediaPlayer.attributes.platform === 'music_assistant';
   }
 
+  /**
+   * The Music Assistant integration creates an autoplay switch per player on
+   * the same device as the media_player entity. Find it in the entity
+   * registry by device and translation key, so renamed entity ids (for
+   * example an ma_ prefix) still match.
+   */
+  getAutoplaySwitchEntityId(mediaPlayer: MediaPlayer): string | undefined {
+    if (!this.isMusicAssistantPlayer(mediaPlayer)) {
+      return undefined;
+    }
+    const entities = this.hass.entities ?? {};
+    const ownerId = this.getQueueOwnerEntityId(mediaPlayer);
+    if (!ownerId) {
+      return undefined;
+    }
+    const deviceId = entities[ownerId]?.device_id;
+    if (!deviceId) {
+      return undefined;
+    }
+    return Object.values(entities).find(
+      (entry) => entry.device_id === deviceId && entry.platform === 'music_assistant' && entry.translation_key === 'queue_autoplay',
+    )?.entity_id;
+  }
+
+  /**
+   * The autoplay switch controls the queue owner's queue, so when the
+   * selected player plays another player's queue (grouped), the owner's
+   * switch is the one to toggle. The owner is the Music Assistant player
+   * with the same active_queue that leads its group (or is ungrouped).
+   * Returns undefined when the owner cannot be identified, so the button
+   * hides instead of toggling the wrong queue. With no active queue, the
+   * player's own switch applies.
+   */
+  private getQueueOwnerEntityId(mediaPlayer: MediaPlayer): string | undefined {
+    const activeQueue = mediaPlayer.attributes.active_queue;
+    if (!activeQueue) {
+      return mediaPlayer.id;
+    }
+    const entities = this.hass.entities ?? {};
+    const owners = Object.values(this.hass.states ?? {}).filter((state) => {
+      const groupMembers = state.attributes.group_members as string[] | undefined;
+      return (
+        state.entity_id.startsWith('media_player.') &&
+        entities[state.entity_id]?.platform === 'music_assistant' &&
+        state.attributes.active_queue === activeQueue &&
+        (!groupMembers?.length || groupMembers[0] === state.entity_id)
+      );
+    });
+    return owners.length === 1 ? owners[0].entity_id : undefined;
+  }
+
+  async toggleAutoplay(mediaPlayer: MediaPlayer): Promise<void> {
+    const switchEntityId = this.getAutoplaySwitchEntityId(mediaPlayer);
+    if (switchEntityId) {
+      await this.hass.callService('switch', 'toggle', { entity_id: switchEntityId });
+    }
+  }
+
   async getCurrentSongFavorite(mediaPlayer: MediaPlayer): Promise<boolean | null> {
     try {
       const ret = await this.hass.callWS<MusicAssistantQueueResponse>({
