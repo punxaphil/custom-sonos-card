@@ -4,10 +4,11 @@ import { mdiArrowLeft, mdiFolderStar, mdiFolderStarOutline, mdiHeart, mdiHeartOu
 import Store from '../../model/store';
 import '../../upstream/ha-media-player-browse';
 import '../../components/icon-button';
+import '../../components/play-menu';
 import { HaMediaPlayerBrowse } from '../../upstream/ha-media-player-browse';
 import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent, getSpeakerList } from '../../utils/utils';
-import { MediaBrowserShortcut, MediaPlayerItem } from '../../types';
+import { MediaBrowserShortcut, MediaPlayerItem, PlayMenuAction } from '../../types';
 import { keyed } from 'lit/directives/keyed.js';
 import { mediaBrowserStyles } from './styles';
 import { renderLayoutMenu } from './layout-menu';
@@ -15,7 +16,7 @@ import { playAll, renderShortcutButton } from './utils';
 import { validStartPage } from '../../utils/media-browse-utils';
 import { MusicAssistantService } from '../../services/music-assistant-service';
 import { toggleMassItemProperty } from '../search/search-utils';
-import { getMusicAssistantFavoriteMediaType, MusicAssistantFavoriteMediaType } from '../../utils/music-assistant-uri';
+import { canStartMusicAssistantRadio, getMusicAssistantFavoriteMediaType, MusicAssistantFavoriteMediaType } from '../../utils/music-assistant-uri';
 
 interface NavigateId {
   media_content_id?: string;
@@ -293,7 +294,7 @@ export class MediaBrowserBrowser extends LitElement {
                 <span class="title">${this.currentTitle || 'Media Browser'}</span>
                 <span class="player-name" ?hidden=${hideActivePlayerName}>${playerName}</span>
               </div>
-              ${this.renderHeaderFavoriteButton()} ${this.renderPlayAllButton()}
+              ${this.renderHeaderFavoriteButton()} ${this.renderHeaderPlayMenu() ?? this.renderPlayAllButton()}
               ${renderShortcutButton(shortcut, () => this.navigateToShortcut(shortcut!), this.isShortcutActive(shortcut))}
               <sonos-icon-button .path=${mdiStar} @click=${this.goToFavorites} title="Favorites"></sonos-icon-button>
               ${
@@ -362,6 +363,34 @@ export class MediaBrowserBrowser extends LitElement {
       @click=${() => this.toggleFavorite(item)}
     ></sonos-icon-button>`;
   }
+
+  // Same play dropdown as the opened item in search, including Start
+  // Radio (Music Assistant's endless mix). It replaces the Play all
+  // button for these items: both are a play icon in the same spot, and
+  // Play Now (clear queue) covers what Play all did through the queue.
+  // Music Assistant only, and only for types radio can seed from;
+  // podcast/radio folders and the Sonos platform keep Play all.
+  private renderHeaderPlayMenu() {
+    const item = this.currentItem;
+    if (!this.isMusicAssistant || !item?.media_content_id || !canStartMusicAssistantRadio(item.media_content_id)) {
+      return undefined;
+    }
+    return html`<sonos-play-menu .hasSelection=${true} .showRadio=${true} @play-menu-action=${this.handleHeaderPlayAction}></sonos-play-menu>`;
+  }
+
+  private handleHeaderPlayAction = async (event: CustomEvent<PlayMenuAction>) => {
+    const item = this.currentItem;
+    if (!item?.media_content_id) {
+      return;
+    }
+    this.musicAssistantService ??= new MusicAssistantService(this.store.hass);
+    try {
+      await this.musicAssistantService.playMedia(this.store.activePlayer, item.media_content_id, event.detail.enqueue, event.detail.radioMode);
+      this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item));
+    } catch (e) {
+      console.error('Failed to play from media browser header:', e);
+    }
+  };
 
   private onFavoriteToggle = (event: CustomEvent) => {
     void this.toggleFavorite(event.detail.item as MediaPlayerItem);
