@@ -81,6 +81,7 @@ it('shows volume buttons in grouping rows when showVolumeUpAndDownButtons is on 
   const { root, player } = await renderRowWithConfig({ player: { showVolumeUpAndDownButtons: true } }, { volumeDown, volumeUp });
   const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
   expect(buttons.every((button) => !button.hidden)).toBe(true);
+  expect(buttons.map((button) => button.getAttribute('title'))).toEqual(['Decrease volume for Kitchen', 'Increase volume for Kitchen']);
 
   buttons[0].click();
   buttons[1].click();

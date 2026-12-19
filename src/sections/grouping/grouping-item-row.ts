@@ -35,6 +35,7 @@ class GroupingItemRow extends LitElement {
               ?hidden=${!showVolumeButtons}
               @click=${this.volumeDown}
               .path=${mdiVolumeMinus}
+              title=${`Decrease volume for ${item.name}`}
             ></sonos-icon-button>
             <sonos-volume class="volume" ?hidden=${hideVolumes} .store=${store} .player=${item.player} .updateMembers=${false} .slim=${true}></sonos-volume>
             <sonos-icon-button
@@ -43,6 +44,7 @@ class GroupingItemRow extends LitElement {
               ?hidden=${!showVolumeButtons}
               @click=${this.volumeUp}
               .path=${mdiVolumePlus}
+              title=${`Increase volume for ${item.name}`}
             ></sonos-icon-button>
           </div>
         </div>
