@@ -89,6 +89,19 @@ it('shows volume buttons in grouping rows when showVolumeUpAndDownButtons is on 
   expect(volumeUp).toHaveBeenCalledWith(player, false);
 });
 
+it('sizes volume buttons with volumeSliderHeight like the volumes section', async () => {
+  const { root } = await renderRowWithConfig({
+    player: { showVolumeUpAndDownButtons: true },
+    volumeSliderHeight: 2,
+  });
+  const buttons = [...root.querySelectorAll('.volume-button')] as HTMLElement[];
+  for (const button of buttons) {
+    expect(button.style.height).toBe('2rem');
+    expect(button.style.getPropertyValue('--icon-button-size')).toBe('2rem');
+    expect(button.style.getPropertyValue('--icon-size')).toBe('1.5rem');
+  }
+});
+
 it('hides volume buttons when grouping volumes are hidden', async () => {
   const { root } = await renderRowWithConfig({
     player: { showVolumeUpAndDownButtons: true },
