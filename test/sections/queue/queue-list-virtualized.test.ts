@@ -80,10 +80,12 @@ it('scrolls to a row through the virtualizer element proxy', async () => {
   // the DOM, and a search highlight does the same.
   queue.selectedIndex = 600;
   await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
   expect(element).toHaveBeenCalledWith(600);
 
   queue.searchHighlightIndex = 650;
   await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
   expect(element).toHaveBeenCalledWith(650);
 });
 
@@ -165,4 +167,25 @@ it('reserves drag handle space on played and current rows', async () => {
   }
   expect(rows[4].shadowRoot!.querySelector('.drag-handle')).not.toBeNull();
   expect(rows[4].shadowRoot!.querySelector('.drag-handle-placeholder')).toBeNull();
+});
+
+it('scrolls to the current track again when the queue grows past the virtualization threshold', async () => {
+  const queue = makeQueue(QUEUE_VIRTUALIZE_THRESHOLD);
+  document.body.append(queue);
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+
+  // One more item swaps the plain scroller for a fresh virtualizer at
+  // scroll position zero; the unchanged selection must be scrolled
+  // to again in the new container.
+  queue.displayItems = [...queue.displayItems, { title: 'Artist 100 - Song 100', media_content_id: 'id-100', media_content_type: 'music' }];
+  await queue.updateComplete;
+  const virtualizer = queue.shadowRoot!.querySelector('sonos-lit-virtualizer') as HTMLElement & {
+    element: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void };
+  };
+  const scrollIntoView = vi.fn();
+  const element = vi.fn(() => ({ scrollIntoView }));
+  virtualizer.element = element;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(element).toHaveBeenCalledWith(3);
 });

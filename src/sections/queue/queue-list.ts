@@ -50,6 +50,9 @@ export class QueueList extends LitElement {
   private autoScrollClientY: number | null = null;
 
   private hasScrolledToSelected = false;
+  private lastVirtualized: boolean | null = null;
+  private pendingScrollFrame = 0;
+  private pendingScrollToHighlight = false;
 
   private get virtualized(): boolean {
     return this.displayItems.length > QUEUE_VIRTUALIZE_THRESHOLD;
@@ -105,6 +108,10 @@ export class QueueList extends LitElement {
     this.pointerOffsetY = 0;
     this.activePointerId = null;
     this.pendingFocusIndex = null;
+    if (this.pendingScrollFrame !== 0) {
+      cancelAnimationFrame(this.pendingScrollFrame);
+      this.pendingScrollFrame = 0;
+    }
     this.suppressNextClick = false;
     this.clearDragState();
   }
@@ -406,31 +413,57 @@ export class QueueList extends LitElement {
   // card (maxi-media-player #211), and in a virtualized list the
   // row may not even exist in the DOM.
   private scrollToSelectedOrHighlight(changed: PropertyValues): void {
-    if (this.loading) {
+    // Crossing the virtualization threshold swaps the scroller for a
+    // fresh one at scroll position zero, so the current track has to
+    // be scrolled to again even if the selection did not change.
+    if (this.lastVirtualized !== null && this.lastVirtualized !== this.virtualized) {
+      this.hasScrolledToSelected = false;
+    }
+    this.lastVirtualized = this.virtualized;
+    if (this.loading || this.suppressScrollToSelected || this.draggedIndex !== null) {
       return;
     }
-    if (changed.has('searchHighlightIndex') && this.searchHighlightIndex >= 0) {
-      const displayIndex = this.displayIndexFor(this.searchHighlightIndex);
-      if (displayIndex >= 0) {
-        this.scrollToItem(displayIndex);
-      }
-      return;
-    }
-    if (this.suppressScrollToSelected || this.draggedIndex !== null || this.selectedIndex < 0) {
-      return;
-    }
+    const highlightChanged = changed.has('searchHighlightIndex') && this.searchHighlightIndex >= 0;
     // Scroll on track change, and once when the queue first shows
     // (items, selection and loading can arrive in any order, so keep
     // trying on those changes until a scroll actually happened).
     // Later queue refreshes with the same selection must not yank
     // the list away from where the user scrolled it.
     const relevantChange = changed.has('selectedIndex') || changed.has('displayItems') || changed.has('loading');
-    if (relevantChange && (changed.has('selectedIndex') || !this.hasScrolledToSelected)) {
-      const displayIndex = this.displayIndexFor(this.selectedIndex);
-      if (displayIndex >= 0 && this.scrollToItem(displayIndex)) {
-        this.hasScrolledToSelected = true;
-      }
+    const selectedScroll = this.selectedIndex >= 0 && relevantChange && (changed.has('selectedIndex') || !this.hasScrolledToSelected);
+    if (!highlightChanged && !selectedScroll) {
+      return;
     }
+    this.pendingScrollToHighlight = this.pendingScrollToHighlight || highlightChanged;
+    if (this.pendingScrollFrame !== 0) {
+      return;
+    }
+    // Wait a frame before measuring: on the first render the rows
+    // have not established their height yet, so measuring now would
+    // target the wrong offset. Recheck suppression after the wait —
+    // a drag may have started meanwhile.
+    this.pendingScrollFrame = requestAnimationFrame(() => {
+      this.pendingScrollFrame = 0;
+      const toHighlight = this.pendingScrollToHighlight;
+      this.pendingScrollToHighlight = false;
+      if (this.loading || this.suppressScrollToSelected || this.draggedIndex !== null) {
+        return;
+      }
+      if (toHighlight && this.searchHighlightIndex >= 0) {
+        const displayIndex = this.displayIndexFor(this.searchHighlightIndex);
+        if (displayIndex >= 0) {
+          this.scrollToItem(displayIndex);
+        }
+        return;
+      }
+      if (this.selectedIndex < 0) {
+        return;
+      }
+      const displayIndex = this.displayIndexFor(this.selectedIndex);
+      // Record a failed attempt (the row has not arrived yet) as not
+      // scrolled, so the next items update retries it.
+      this.hasScrolledToSelected = displayIndex >= 0 && this.scrollToItem(displayIndex);
+    });
   }
 
   private async focusRowHandle(realIndex: number): Promise<void> {

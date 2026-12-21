@@ -373,6 +373,7 @@ it('scrolls only the list container to the current song, never the dashboard aro
   (container.scrollTo as ReturnType<typeof vi.fn>).mockClear();
   queue.selectedIndex = 2;
   await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
   expect(container.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
   expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
 
@@ -380,6 +381,7 @@ it('scrolls only the list container to the current song, never the dashboard aro
   (container.scrollTo as ReturnType<typeof vi.fn>).mockClear();
   queue.searchHighlightIndex = 2;
   await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
   expect(container.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
   expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
 });
@@ -599,4 +601,38 @@ it('keeps keyboard focus on the moved song after the operation settles', async (
   await Promise.all(rows.map((row) => row.updateComplete));
   expect(ctx.queue.shadowRoot!.activeElement).toBe(rows[4]);
   expect(rows[4].shadowRoot!.activeElement?.classList.contains('drag-handle')).toBe(true);
+});
+
+it('waits a frame before the initial scroll so row heights exist, and retries a failed scroll when items arrive', async () => {
+  const queue = document.createElement('sonos-queue-list') as QueueList;
+  const store: Store = Object.create(Store.prototype);
+  store.config = { type: 'custom:sonos-card', queue: { showItemControls: true, twoLineItems: true } };
+  store.activePlayer = Object.assign(Object.create(null), { isPlaying: () => true });
+  queue.store = store;
+  const items = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ title: `Artist - Song ${i}`, media_content_id: `id-${i}`, media_content_type: 'music' }));
+  queue.displayItems = items(4);
+  queue.selectedIndex = 1;
+  const scrollTo = vi.fn();
+  HTMLElement.prototype.scrollTo = scrollTo;
+  document.body.append(queue);
+  await queue.updateComplete;
+  // Not measured yet: the rows have not established their height.
+  expect(scrollTo).not.toHaveBeenCalled();
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(scrollTo).toHaveBeenCalled();
+
+  // The selection moves past the fetched items (position updated
+  // before the queue fetch finished): the scroll fails and must be
+  // retried when the items arrive, not recorded as done.
+  scrollTo.mockClear();
+  queue.selectedIndex = 10;
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(scrollTo).not.toHaveBeenCalled();
+  queue.displayItems = items(11);
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(scrollTo).toHaveBeenCalled();
+  delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
 });
