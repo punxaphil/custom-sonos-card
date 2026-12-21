@@ -189,3 +189,25 @@ it('scrolls to the current track again when the queue grows past the virtualizat
   await new Promise((r) => requestAnimationFrame(r));
   expect(element).toHaveBeenCalledWith(3);
 });
+
+it('scrolls to the highlighted row, not the current track, when the scroller is replaced', async () => {
+  const queue = makeQueue(QUEUE_VIRTUALIZE_THRESHOLD);
+  queue.searchHighlightIndex = 50;
+  document.body.append(queue);
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+
+  // Growing past the threshold swaps in a fresh virtualizer at
+  // scroll position zero. The active search highlight is the row
+  // the user is looking at, so it is the one revealed again.
+  queue.displayItems = [...queue.displayItems, { title: 'Artist 100 - Song 100', media_content_id: 'id-100', media_content_type: 'music' }];
+  await queue.updateComplete;
+  const virtualizer = queue.shadowRoot!.querySelector('sonos-lit-virtualizer') as HTMLElement & {
+    element: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void };
+  };
+  const element = vi.fn(() => ({ scrollIntoView: vi.fn() }));
+  virtualizer.element = element;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(element).toHaveBeenCalledWith(50);
+  expect(element).not.toHaveBeenCalledWith(3);
+});

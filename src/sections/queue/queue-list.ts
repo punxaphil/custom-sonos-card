@@ -64,8 +64,8 @@ export class QueueList extends LitElement {
 
   // Index into displayItems for a real queue index (they differ when
   // only search matches are shown).
-  private displayIndexFor(realIndex: number): number {
-    return this.shownIndices.length > 0 ? this.shownIndices.indexOf(realIndex) : realIndex;
+  private displayIndexFor(realIndex: number, shownIndices: number[] = this.shownIndices): number {
+    return shownIndices.length > 0 ? shownIndices.indexOf(realIndex) : realIndex;
   }
 
   // Scrolls only this list's own container, never the dashboard
@@ -416,14 +416,46 @@ export class QueueList extends LitElement {
     // Crossing the virtualization threshold swaps the scroller for a
     // fresh one at scroll position zero, so the current track has to
     // be scrolled to again even if the selection did not change.
-    if (this.lastVirtualized !== null && this.lastVirtualized !== this.virtualized) {
+    const scrollerReplaced = this.lastVirtualized !== null && this.lastVirtualized !== this.virtualized;
+    if (scrollerReplaced) {
       this.hasScrolledToSelected = false;
     }
     this.lastVirtualized = this.virtualized;
-    if (this.loading || this.suppressScrollToSelected || this.draggedIndex !== null) {
+    const scrollSuppressed = this.suppressScrollToSelected || this.draggedIndex !== null;
+    if (changed.has('selectedIndex')) {
+      // A new selection has not been revealed yet, so the previous
+      // track's scroll must not count for it — in particular when
+      // the change arrives while loading (switching Music Assistant
+      // players), where only loading/displayItems change afterwards
+      // and would otherwise never trigger the reveal. A change
+      // received under drag suppression counts as handled instead:
+      // the list stays where the user left it after a drag, also on
+      // later refreshes.
+      this.hasScrolledToSelected = scrollSuppressed;
+    }
+    // Turning "show only matches" on or off moves the highlighted
+    // row (or the current row when nothing is highlighted) to a
+    // different displayed position without changing either index,
+    // and can leave it offscreen. Compare the target's displayed
+    // position under the old and new filtering: an ordinary queue
+    // refresh passes a fresh shownIndices array too, but leaves the
+    // position unchanged and must not scroll.
+    const scrollTargetIndex = this.searchHighlightIndex >= 0 ? this.searchHighlightIndex : this.selectedIndex;
+    const previousShownIndices = changed.get('shownIndices');
+    const filteringMovedTarget =
+      scrollTargetIndex >= 0 &&
+      Array.isArray(previousShownIndices) &&
+      this.displayIndexFor(scrollTargetIndex) >= 0 &&
+      this.displayIndexFor(scrollTargetIndex, previousShownIndices) !== this.displayIndexFor(scrollTargetIndex);
+    if (!scrollSuppressed && this.searchHighlightIndex >= 0 && (changed.has('searchHighlightIndex') || filteringMovedTarget || scrollerReplaced)) {
+      this.pendingScrollToHighlight = true;
+    }
+    if (!scrollSuppressed && this.searchHighlightIndex < 0 && filteringMovedTarget) {
+      this.hasScrolledToSelected = false;
+    }
+    if (this.loading || scrollSuppressed) {
       return;
     }
-    const highlightChanged = changed.has('searchHighlightIndex') && this.searchHighlightIndex >= 0;
     // Scroll on track change, and once when the queue first shows
     // (items, selection and loading can arrive in any order, so keep
     // trying on those changes until a scroll actually happened).
@@ -431,10 +463,9 @@ export class QueueList extends LitElement {
     // the list away from where the user scrolled it.
     const relevantChange = changed.has('selectedIndex') || changed.has('displayItems') || changed.has('loading');
     const selectedScroll = this.selectedIndex >= 0 && relevantChange && (changed.has('selectedIndex') || !this.hasScrolledToSelected);
-    if (!highlightChanged && !selectedScroll) {
+    if (!this.pendingScrollToHighlight && !selectedScroll) {
       return;
     }
-    this.pendingScrollToHighlight = this.pendingScrollToHighlight || highlightChanged;
     if (this.pendingScrollFrame !== 0) {
       return;
     }
@@ -444,15 +475,30 @@ export class QueueList extends LitElement {
     // a drag may have started meanwhile.
     this.pendingScrollFrame = requestAnimationFrame(() => {
       this.pendingScrollFrame = 0;
-      const toHighlight = this.pendingScrollToHighlight;
-      this.pendingScrollToHighlight = false;
-      if (this.loading || this.suppressScrollToSelected || this.draggedIndex !== null) {
+      if (this.suppressScrollToSelected || this.draggedIndex !== null) {
+        // A drag started during the wait: drop the pending scroll
+        // and count the selection as handled, as above.
+        this.pendingScrollToHighlight = false;
+        this.hasScrolledToSelected = true;
         return;
       }
+      if (this.loading) {
+        // Keep the pending highlight (and the not-yet-scrolled
+        // selection) for when loading finishes; that update
+        // retriggers this method.
+        return;
+      }
+      const toHighlight = this.pendingScrollToHighlight;
+      this.pendingScrollToHighlight = false;
       if (toHighlight && this.searchHighlightIndex >= 0) {
         const displayIndex = this.displayIndexFor(this.searchHighlightIndex);
-        if (displayIndex >= 0) {
-          this.scrollToItem(displayIndex);
+        if (displayIndex >= 0 && this.scrollToItem(displayIndex)) {
+          // The highlight took priority over revealing the current
+          // track (for example a restored queue search coalesced
+          // with the initial scroll), so count initialization as
+          // handled: a later refresh must not yank the list back
+          // to the playing track and lose the search position.
+          this.hasScrolledToSelected = true;
         }
         return;
       }
