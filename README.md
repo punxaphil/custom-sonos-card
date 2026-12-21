@@ -229,6 +229,87 @@ predefinedGroups: # defaults to empty. More advanced features in separate sectio
       - media_player.hall
 ```
 
+### Predefined group tap action
+
+By default, tapping a predefined group button lets the card group the players and apply the group's settings (volumes, media, bass/treble and so on). With `tapAction` you can instead run any [Home Assistant tap action](https://www.home-assistant.io/dashboards/actions/) when the button is tapped — for example a script that does the grouping for you.
+
+This is useful when grouping many players takes a while. The card applies group volumes after the players have joined, so if you leave the app (or the dashboard) while a large group is still joining, those volume changes can be missed. A script runs to completion inside Home Assistant, even if you close the app right after tapping the button.
+
+The `tapAction` value is a standard Home Assistant action object — the same format as `tap_action` on other cards. In the visual editor you can pick it with the action selector (perform-action, navigate and url are offered); in YAML you can use the full action format, including `confirmation`, `target` and `data`.
+
+Example card configuration:
+
+```yaml
+type: custom:sonos-card
+predefinedGroups:
+  - name: Quiet Evening
+    tapAction:
+      action: perform-action
+      perform_action: script.quiet_evening
+    entities:
+      - media_player.kitchen
+      - media_player.hall
+      - media_player.bedroom
+```
+
+And the matching script in Home Assistant. This is the `scripts.yaml` form; if you create the script in the script editor instead, name it "Quiet Evening" (so it becomes `script.quiet_evening`) and paste only the `alias`/`sequence` part — the editor does not want the `quiet_evening:` wrapper:
+
+```yaml
+quiet_evening:
+  alias: Quiet Evening
+  sequence:
+    # Group hall and bedroom with the kitchen player (the group coordinator).
+    # Joining can take several seconds with many players — the script keeps
+    # running in Home Assistant even if the app is closed meanwhile.
+    - action: media_player.join
+      target:
+        entity_id: media_player.kitchen
+      data:
+        group_members:
+          - media_player.hall
+          - media_player.bedroom
+    # Set a volume per player after grouping. volume_level is 0.0–1.0,
+    # so 0.10 is 10%.
+    - action: media_player.volume_set
+      target:
+        entity_id: media_player.kitchen
+      data:
+        volume_level: 0.10
+    - action: media_player.volume_set
+      target:
+        entity_id: media_player.hall
+      data:
+        volume_level: 0.05
+    - action: media_player.volume_set
+      target:
+        entity_id: media_player.bedroom
+      data:
+        volume_level: 0.05
+```
+
+Notes:
+
+- `entities` is still required even when `tapAction` is set. The card uses it to recognise the group and show the group name when those players are grouped, and a group without any valid entities is not shown at all. Keep the list in sync with the players your script groups.
+- Without `tapAction`, the button groups the players exactly as before — nothing changes for existing configurations.
+- When `tapAction` is set, the card does none of its own grouping for that button: group settings like `volume`, `media` or `bass` on the same group are not applied by the card. Put everything you want done into the script instead.
+- A confirmation prompt can be added in YAML, just like on other cards:
+
+  ```yaml
+  tapAction:
+    action: perform-action
+    perform_action: script.party_mode
+    confirmation:
+      text: Group all players and turn it up?
+  ```
+
+- Other actions work too, for example navigating to another dashboard view or opening a URL:
+
+  ```yaml
+  tapAction:
+    action: navigate
+    navigation_path: /lovelace/music
+  ```
+
 ### Player name parts
 
 Use `entityName` to choose which parts of each player's name are displayed. This uses Home Assistant's native name formatter and selector, just like standard HA cards, and is available in the visual editor under **Common → Entities**.
