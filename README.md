@@ -198,6 +198,13 @@ predefinedGroups: # defaults to empty. More advanced features in separate sectio
     excludeItemsInEntitiesList: true # Invert entities selection, so that all players will be grouped except those in the entities list
     entities:
       - media_player.tv
+  - name: Quiet Evening
+    tapAction: # Use a Home Assistant tap action, e.g. to run a script, instead of letting the card group the players
+      action: perform-action
+      perform_action: script.quiet_evening
+    entities: # Still used to show the group name when these players are grouped
+      - media_player.kitchen
+      - media_player.hall
   # below advanced settings for predefined groups fully depend on what features your device supports
   - name: Party Mode # Example with device-specific settings
     bass: 10 # Set bass level (-10 to 10)

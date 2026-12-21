@@ -212,4 +212,9 @@ export const PREDEFINED_GROUP_SCHEMA = [
     name: 'entities',
     selector: { entity: { multiple: true, filter: { domain: 'media_player' } } },
   },
+  {
+    name: 'tapAction',
+    help: 'Runs instead of grouping the players',
+    selector: { ui_action: { actions: ['perform-action', 'navigate', 'url'] } },
+  },
 ];

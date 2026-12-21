@@ -1,7 +1,8 @@
 import { html, LitElement } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import Store from '../../model/store';
-import { dispatchActivePlayerId, getGroupingChanges } from '../../utils/utils';
+import { customEvent, dispatchActivePlayerId, getGroupingChanges } from '../../utils/utils';
+import { HASS_ACTION } from '../../constants';
 import { MediaPlayer } from '../../model/media-player';
 import { PredefinedGroup } from '../../types';
 import { GroupingItem } from '../../model/grouping-item';
@@ -153,6 +154,10 @@ export class Grouping extends LitElement {
   }
 
   private async selectPredefinedGroup(pg: PredefinedGroup) {
+    if (pg.tapAction) {
+      this.dispatchEvent(customEvent(HASS_ACTION, { config: { tap_action: pg.tapAction }, action: 'tap' }));
+      return;
+    }
     let hasChanges = false;
     for (const item of this.groupingItems) {
       const shouldBeSelected = pg.entities.some((e) => e.player.id === item.player.id);
