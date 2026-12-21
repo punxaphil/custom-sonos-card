@@ -3,6 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import type Store from '../../model/store';
 import type { MediaPlayerItem } from '../../types';
 import { customEvent } from '../../utils/utils';
+import { scrollContainerToChild } from '../../utils/scroll-utils';
 import type { QueueListAction } from './queue.types';
 import '../../components/media-row';
 import '../../upstream/resources/virtualizer';
@@ -49,6 +50,9 @@ export class QueueList extends LitElement {
   private autoScrollClientY: number | null = null;
 
   private hasScrolledToSelected = false;
+  private lastVirtualized: boolean | null = null;
+  private pendingScrollFrame = 0;
+  private pendingScrollToHighlight = false;
 
   private get virtualized(): boolean {
     return this.displayItems.length > QUEUE_VIRTUALIZE_THRESHOLD;
@@ -60,19 +64,41 @@ export class QueueList extends LitElement {
 
   // Index into displayItems for a real queue index (they differ when
   // only search matches are shown).
-  private displayIndexFor(realIndex: number): number {
-    return this.shownIndices.length > 0 ? this.shownIndices.indexOf(realIndex) : realIndex;
+  private displayIndexFor(realIndex: number, shownIndices: number[] = this.shownIndices): number {
+    return shownIndices.length > 0 ? shownIndices.indexOf(realIndex) : realIndex;
   }
 
-  scrollToItem(index: number) {
-    // In a virtualized list the target row may not be in the DOM; the
-    // virtualizer's element() proxy scrolls it into view regardless.
+  // Scrolls only this list's own container, never the dashboard
+  // around the card: a row's scrollIntoView() scrolls every
+  // scrollable ancestor, which made the whole dashboard jump on
+  // every track change (maxi-media-player #211). Returns whether a
+  // scroll was actually started.
+  scrollToItem(index: number, block: 'start' | 'nearest' = 'start'): boolean {
     const virtualizer = this.virtualizerElement();
     if (virtualizer) {
-      virtualizer.element(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
+      const realIndex = this.shownIndices.length > 0 ? this.shownIndices[index] : index;
+      const row = this.shadowRoot?.querySelector<HTMLElement>(`sonos-media-row[data-real-index="${realIndex}"]`);
+      if (row) {
+        // The row is rendered, so move the virtualizer container
+        // directly. The element() proxy would delegate to the row's
+        // native scrollIntoView() here and scroll the dashboard too.
+        scrollContainerToChild(virtualizer, row, block);
+        return true;
+      }
+      // The target row is outside the rendered range and not in the
+      // DOM; the virtualizer's element() proxy scrolls its own
+      // container to it in that case.
+      const proxy = virtualizer.element(index);
+      proxy?.scrollIntoView({ behavior: 'smooth', block });
+      return proxy !== undefined;
     }
-    this.shadowRoot?.querySelectorAll('sonos-media-row')?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const container = this.shadowRoot?.querySelector<HTMLElement>('.list');
+    const row = this.shadowRoot?.querySelectorAll<HTMLElement>('sonos-media-row')?.[index];
+    if (!container || !row) {
+      return false;
+    }
+    scrollContainerToChild(container, row, block);
+    return true;
   }
 
   disconnectedCallback() {
@@ -82,6 +108,10 @@ export class QueueList extends LitElement {
     this.pointerOffsetY = 0;
     this.activePointerId = null;
     this.pendingFocusIndex = null;
+    if (this.pendingScrollFrame !== 0) {
+      cancelAnimationFrame(this.pendingScrollFrame);
+      this.pendingScrollFrame = 0;
+    }
     this.suppressNextClick = false;
     this.clearDragState();
   }
@@ -152,7 +182,6 @@ export class QueueList extends LitElement {
         .canMoveUp=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && realIndex > this.selectedIndex + 1}
         .canMoveDown=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent && realIndex < lastShownIndex}
         .controlsDisabled=${this.operationRunning}
-        .suppressScrollToSelected=${this.virtualized || this.suppressScrollToSelected || this.draggedIndex !== null}
         .dropPosition=${this.dropIndex === realIndex ? this.dropPosition : null}
         .dragging=${this.draggedIndex === realIndex}
         .dragOffsetY=${this.pointerDragging && this.draggedIndex === realIndex ? this.pointerOffsetY : null}
@@ -361,7 +390,7 @@ export class QueueList extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    this.scrollVirtualizedToSelectedOrHighlight(changed);
+    this.scrollToSelectedOrHighlight(changed);
     if (this.pendingFocusIndex === null || this.operationRunning) {
       return;
     }
@@ -378,33 +407,109 @@ export class QueueList extends LitElement {
     void this.focusRowHandle(realIndex);
   }
 
-  // In a virtualized list the selected/highlighted row may not exist
-  // in the DOM, so the row cannot scroll itself into view; the list
-  // scrolls via the virtualizer instead. Rows get
-  // suppressScrollToSelected in this mode for the same reason (a
-  // recycled row becoming selected must not yank the list).
-  private scrollVirtualizedToSelectedOrHighlight(changed: PropertyValues): void {
-    if (!this.virtualized || this.loading) {
+  // The list owns scrolling to the selected/highlighted row, in
+  // both the plain and the virtualized list: rows scrolling
+  // themselves into view also scrolled the dashboard around the
+  // card (maxi-media-player #211), and in a virtualized list the
+  // row may not even exist in the DOM.
+  private scrollToSelectedOrHighlight(changed: PropertyValues): void {
+    // Crossing the virtualization threshold swaps the scroller for a
+    // fresh one at scroll position zero, so the current track has to
+    // be scrolled to again even if the selection did not change.
+    const scrollerReplaced = this.lastVirtualized !== null && this.lastVirtualized !== this.virtualized;
+    if (scrollerReplaced) {
+      this.hasScrolledToSelected = false;
+    }
+    this.lastVirtualized = this.virtualized;
+    const scrollSuppressed = this.suppressScrollToSelected || this.draggedIndex !== null;
+    if (changed.has('selectedIndex')) {
+      // A new selection has not been revealed yet, so the previous
+      // track's scroll must not count for it — in particular when
+      // the change arrives while loading (switching Music Assistant
+      // players), where only loading/displayItems change afterwards
+      // and would otherwise never trigger the reveal. A change
+      // received under drag suppression counts as handled instead:
+      // the list stays where the user left it after a drag, also on
+      // later refreshes.
+      this.hasScrolledToSelected = scrollSuppressed;
+    }
+    // Turning "show only matches" on or off moves the highlighted
+    // row (or the current row when nothing is highlighted) to a
+    // different displayed position without changing either index,
+    // and can leave it offscreen. Compare the target's displayed
+    // position under the old and new filtering: an ordinary queue
+    // refresh passes a fresh shownIndices array too, but leaves the
+    // position unchanged and must not scroll.
+    const scrollTargetIndex = this.searchHighlightIndex >= 0 ? this.searchHighlightIndex : this.selectedIndex;
+    const previousShownIndices = changed.get('shownIndices');
+    const filteringMovedTarget =
+      scrollTargetIndex >= 0 &&
+      Array.isArray(previousShownIndices) &&
+      this.displayIndexFor(scrollTargetIndex) >= 0 &&
+      this.displayIndexFor(scrollTargetIndex, previousShownIndices) !== this.displayIndexFor(scrollTargetIndex);
+    if (!scrollSuppressed && this.searchHighlightIndex >= 0 && (changed.has('searchHighlightIndex') || filteringMovedTarget || scrollerReplaced)) {
+      this.pendingScrollToHighlight = true;
+    }
+    if (!scrollSuppressed && this.searchHighlightIndex < 0 && filteringMovedTarget) {
+      this.hasScrolledToSelected = false;
+    }
+    if (this.loading || scrollSuppressed) {
       return;
     }
-    if (changed.has('searchHighlightIndex') && this.searchHighlightIndex >= 0) {
-      const displayIndex = this.displayIndexFor(this.searchHighlightIndex);
-      if (displayIndex >= 0) {
-        this.scrollToItem(displayIndex);
-      }
+    // Scroll on track change, and once when the queue first shows
+    // (items, selection and loading can arrive in any order, so keep
+    // trying on those changes until a scroll actually happened).
+    // Later queue refreshes with the same selection must not yank
+    // the list away from where the user scrolled it.
+    const relevantChange = changed.has('selectedIndex') || changed.has('displayItems') || changed.has('loading');
+    const selectedScroll = this.selectedIndex >= 0 && relevantChange && (changed.has('selectedIndex') || !this.hasScrolledToSelected);
+    if (!this.pendingScrollToHighlight && !selectedScroll) {
       return;
     }
-    if (this.suppressScrollToSelected || this.draggedIndex !== null || this.selectedIndex < 0) {
+    if (this.pendingScrollFrame !== 0) {
       return;
     }
-    const firstItems = changed.has('displayItems') && !this.hasScrolledToSelected;
-    if (changed.has('selectedIndex') || firstItems) {
-      const displayIndex = this.displayIndexFor(this.selectedIndex);
-      if (displayIndex >= 0) {
+    // Wait a frame before measuring: on the first render the rows
+    // have not established their height yet, so measuring now would
+    // target the wrong offset. Recheck suppression after the wait —
+    // a drag may have started meanwhile.
+    this.pendingScrollFrame = requestAnimationFrame(() => {
+      this.pendingScrollFrame = 0;
+      if (this.suppressScrollToSelected || this.draggedIndex !== null) {
+        // A drag started during the wait: drop the pending scroll
+        // and count the selection as handled, as above.
+        this.pendingScrollToHighlight = false;
         this.hasScrolledToSelected = true;
-        this.scrollToItem(displayIndex);
+        return;
       }
-    }
+      if (this.loading) {
+        // Keep the pending highlight (and the not-yet-scrolled
+        // selection) for when loading finishes; that update
+        // retriggers this method.
+        return;
+      }
+      const toHighlight = this.pendingScrollToHighlight;
+      this.pendingScrollToHighlight = false;
+      if (toHighlight && this.searchHighlightIndex >= 0) {
+        const displayIndex = this.displayIndexFor(this.searchHighlightIndex);
+        if (displayIndex >= 0 && this.scrollToItem(displayIndex)) {
+          // The highlight took priority over revealing the current
+          // track (for example a restored queue search coalesced
+          // with the initial scroll), so count initialization as
+          // handled: a later refresh must not yank the list back
+          // to the playing track and lose the search position.
+          this.hasScrolledToSelected = true;
+        }
+        return;
+      }
+      if (this.selectedIndex < 0) {
+        return;
+      }
+      const displayIndex = this.displayIndexFor(this.selectedIndex);
+      // Record a failed attempt (the row has not arrived yet) as not
+      // scrolled, so the next items update retries it.
+      this.hasScrolledToSelected = displayIndex >= 0 && this.scrollToItem(displayIndex);
+    });
   }
 
   private async focusRowHandle(realIndex: number): Promise<void> {
@@ -418,12 +523,23 @@ export class QueueList extends LitElement {
       if (displayIndex < 0 || !virtualizer) {
         return;
       }
+      // The row is outside the rendered range, so the proxy scrolls
+      // only the virtualizer container (it delegates to the row's
+      // native scrollIntoView() only for rendered rows, which would
+      // scroll the dashboard as well).
       virtualizer.element(displayIndex)?.scrollIntoView({ block: 'nearest' });
       await virtualizer.layoutComplete;
       await new Promise((resolve) => requestAnimationFrame(resolve));
       row = findRow();
+    } else {
+      const displayIndex = this.displayIndexFor(realIndex);
+      if (displayIndex >= 0) {
+        this.scrollToItem(displayIndex, 'nearest');
+      }
     }
-    row?.shadowRoot?.querySelector<HTMLElement>('.drag-handle')?.focus();
+    // preventScroll: focusing must not scroll the dashboard either;
+    // the container scroll above already put the row in view.
+    row?.shadowRoot?.querySelector<HTMLElement>('.drag-handle')?.focus({ preventScroll: true });
   }
 
   private onDrop(targetIndex: number, position: 'before' | 'after') {

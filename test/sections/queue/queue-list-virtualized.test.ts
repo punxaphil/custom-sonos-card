@@ -80,11 +80,53 @@ it('scrolls to a row through the virtualizer element proxy', async () => {
   // the DOM, and a search highlight does the same.
   queue.selectedIndex = 600;
   await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
   expect(element).toHaveBeenCalledWith(600);
 
   queue.searchHighlightIndex = 650;
   await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
   expect(element).toHaveBeenCalledWith(650);
+});
+
+it('scrolls only the virtualizer container when the target row is already rendered', async () => {
+  const queue = makeQueue(727);
+  document.body.append(queue);
+  await queue.updateComplete;
+
+  const virtualizer = queue.shadowRoot!.querySelector('sonos-lit-virtualizer') as HTMLElement & {
+    element: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void };
+  };
+  const element = vi.fn(() => ({ scrollIntoView: vi.fn() }));
+  virtualizer.element = element;
+  const stubRect = (el: HTMLElement, top: number, bottom: number) => {
+    el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  };
+  stubRect(virtualizer, 100, 400);
+  virtualizer.scrollTop = 50;
+  virtualizer.scrollTo = vi.fn();
+
+  // A rendered row (the usual track-change case: the next song is in
+  // the overscan range) must not go through the element() proxy: the
+  // proxy delegates to the row's native scrollIntoView, which also
+  // scrolls the dashboard around the card (maxi-media-player #211).
+  const row = document.createElement('sonos-media-row') as HTMLElement & { store: unknown; item: unknown };
+  row.store = queue.store;
+  row.item = { title: 'Artist 500 - Song 500', media_content_id: 'id-500', media_content_type: 'music' };
+  row.setAttribute('data-real-index', '500');
+  row.scrollIntoView = vi.fn();
+  stubRect(row, 300, 356);
+  virtualizer.append(row);
+
+  queue.scrollToItem(500);
+  expect(virtualizer.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
+  expect(element).not.toHaveBeenCalled();
+  expect(row.scrollIntoView).not.toHaveBeenCalled();
+
+  // A row outside the rendered range still goes through the proxy,
+  // which scrolls only the virtualizer container in that case.
+  queue.scrollToItem(501);
+  expect(element).toHaveBeenCalledWith(501);
 });
 
 it('keeps virtualized rows full width with the virtualizer as the only scroller', async () => {
@@ -125,4 +167,47 @@ it('reserves drag handle space on played and current rows', async () => {
   }
   expect(rows[4].shadowRoot!.querySelector('.drag-handle')).not.toBeNull();
   expect(rows[4].shadowRoot!.querySelector('.drag-handle-placeholder')).toBeNull();
+});
+
+it('scrolls to the current track again when the queue grows past the virtualization threshold', async () => {
+  const queue = makeQueue(QUEUE_VIRTUALIZE_THRESHOLD);
+  document.body.append(queue);
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+
+  // One more item swaps the plain scroller for a fresh virtualizer at
+  // scroll position zero; the unchanged selection must be scrolled
+  // to again in the new container.
+  queue.displayItems = [...queue.displayItems, { title: 'Artist 100 - Song 100', media_content_id: 'id-100', media_content_type: 'music' }];
+  await queue.updateComplete;
+  const virtualizer = queue.shadowRoot!.querySelector('sonos-lit-virtualizer') as HTMLElement & {
+    element: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void };
+  };
+  const scrollIntoView = vi.fn();
+  const element = vi.fn(() => ({ scrollIntoView }));
+  virtualizer.element = element;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(element).toHaveBeenCalledWith(3);
+});
+
+it('scrolls to the highlighted row, not the current track, when the scroller is replaced', async () => {
+  const queue = makeQueue(QUEUE_VIRTUALIZE_THRESHOLD);
+  queue.searchHighlightIndex = 50;
+  document.body.append(queue);
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+
+  // Growing past the threshold swaps in a fresh virtualizer at
+  // scroll position zero. The active search highlight is the row
+  // the user is looking at, so it is the one revealed again.
+  queue.displayItems = [...queue.displayItems, { title: 'Artist 100 - Song 100', media_content_id: 'id-100', media_content_type: 'music' }];
+  await queue.updateComplete;
+  const virtualizer = queue.shadowRoot!.querySelector('sonos-lit-virtualizer') as HTMLElement & {
+    element: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void };
+  };
+  const element = vi.fn(() => ({ scrollIntoView: vi.fn() }));
+  virtualizer.element = element;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(element).toHaveBeenCalledWith(50);
+  expect(element).not.toHaveBeenCalledWith(3);
 });

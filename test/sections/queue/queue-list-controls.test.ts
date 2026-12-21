@@ -333,7 +333,7 @@ it('scrolls the list while a touch drag is held near the bottom edge', async () 
   expect(list.scrollTop).toBe(scrollAfterDrop);
 });
 
-it('scrolls the current song to the top of the screen, not the middle', async () => {
+it('scrolls only the list container to the current song, never the dashboard around it', async () => {
   const queue = document.createElement('sonos-queue-list') as QueueList;
   const store: Store = Object.create(Store.prototype);
   store.config = {
@@ -352,18 +352,38 @@ it('scrolls the current song to the top of the screen, not the middle', async ()
   const rows = [...queue.shadowRoot!.querySelectorAll<LitElement>('sonos-media-row')];
   rows.forEach((row) => (row.scrollIntoView = vi.fn()));
   await Promise.all(rows.map((row) => row.updateComplete));
+  const container = queue.shadowRoot!.querySelector<HTMLElement>('.list')!;
+  const stubRect = (el: HTMLElement, top: number, bottom: number) => {
+    el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  };
+  stubRect(container, 100, 400);
+  stubRect(rows[2], 300, 356);
+  container.scrollTop = 50;
+  container.scrollTo = vi.fn();
 
-  // scrollToItem puts the row at the top of the list.
+  // scrollToItem puts the row at the top of the list by scrolling the
+  // list container only. A row scrollIntoView would also scroll the
+  // dashboard around the card (maxi-media-player #211).
   queue.scrollToItem(2);
-  expect(rows[2].scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  expect(container.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
+  expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
 
-  // When another row becomes the current one, it scrolls itself to the top.
-  rows[2].scrollIntoView = vi.fn();
+  // When another row becomes the current one (track change), the list
+  // scrolls its container the same way.
+  (container.scrollTo as ReturnType<typeof vi.fn>).mockClear();
   queue.selectedIndex = 2;
   await queue.updateComplete;
-  await Promise.all(rows.map((row) => row.updateComplete));
-  await new Promise((r) => setTimeout(r, 10));
-  expect(rows[2].scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(container.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
+  expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
+
+  // A search highlight jump scrolls the container too.
+  (container.scrollTo as ReturnType<typeof vi.fn>).mockClear();
+  queue.searchHighlightIndex = 2;
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(container.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
+  expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
 });
 
 it('does not scroll rows into view while a drag is running', async () => {
@@ -386,12 +406,15 @@ it('does not scroll rows into view while a drag is running', async () => {
   rows.forEach((row) => (row.scrollIntoView = vi.fn()));
   await Promise.all(rows.map((row) => row.updateComplete));
 
+  const container = queue.shadowRoot!.querySelector<HTMLElement>('.list')!;
+  container.scrollTo = vi.fn();
   queue.suppressScrollToSelected = true;
   await queue.updateComplete;
   queue.selectedIndex = 2;
   await queue.updateComplete;
   await Promise.all(rows.map((row) => row.updateComplete));
   await new Promise((r) => setTimeout(r, 10));
+  expect(container.scrollTo).not.toHaveBeenCalled();
   expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
 });
 
@@ -578,4 +601,195 @@ it('keeps keyboard focus on the moved song after the operation settles', async (
   await Promise.all(rows.map((row) => row.updateComplete));
   expect(ctx.queue.shadowRoot!.activeElement).toBe(rows[4]);
   expect(rows[4].shadowRoot!.activeElement?.classList.contains('drag-handle')).toBe(true);
+});
+
+it('waits a frame before the initial scroll so row heights exist, and retries a failed scroll when items arrive', async () => {
+  const queue = document.createElement('sonos-queue-list') as QueueList;
+  const store: Store = Object.create(Store.prototype);
+  store.config = { type: 'custom:sonos-card', queue: { showItemControls: true, twoLineItems: true } };
+  store.activePlayer = Object.assign(Object.create(null), { isPlaying: () => true });
+  queue.store = store;
+  const items = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ title: `Artist - Song ${i}`, media_content_id: `id-${i}`, media_content_type: 'music' }));
+  queue.displayItems = items(4);
+  queue.selectedIndex = 1;
+  const scrollTo = vi.fn();
+  HTMLElement.prototype.scrollTo = scrollTo;
+  document.body.append(queue);
+  await queue.updateComplete;
+  // Not measured yet: the rows have not established their height.
+  expect(scrollTo).not.toHaveBeenCalled();
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(scrollTo).toHaveBeenCalled();
+
+  // The selection moves past the fetched items (position updated
+  // before the queue fetch finished): the scroll fails and must be
+  // retried when the items arrive, not recorded as done.
+  scrollTo.mockClear();
+  queue.selectedIndex = 10;
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(scrollTo).not.toHaveBeenCalled();
+  queue.displayItems = items(11);
+  await queue.updateComplete;
+  await new Promise((r) => requestAnimationFrame(r));
+  expect(scrollTo).toHaveBeenCalled();
+  delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+});
+
+async function createScrollList(itemCount: number, selectedIndex: number) {
+  const queue = document.createElement('sonos-queue-list') as QueueList;
+  const store: Store = Object.create(Store.prototype);
+  store.config = { type: 'custom:sonos-card', queue: { showItemControls: true, twoLineItems: true } };
+  store.activePlayer = Object.assign(Object.create(null), { isPlaying: () => true });
+  queue.store = store;
+  const items = Array.from({ length: itemCount }, (_, i) => ({
+    title: `Artist - Song ${i}`,
+    media_content_id: `id-${i}`,
+    media_content_type: 'music',
+  }));
+  queue.displayItems = items;
+  queue.selectedIndex = selectedIndex;
+  const scrollTo = vi.fn();
+  HTMLElement.prototype.scrollTo = scrollTo;
+  return { queue, items, scrollTo };
+}
+
+const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+
+// Give every row a distinct position so a scroll's target is visible
+// in the scrollTo call: row i sits at top i * 60 in a container at 0.
+function stubRowRects(queue: QueueList) {
+  const container = queue.shadowRoot!.querySelector<HTMLElement>('.list')!;
+  container.getBoundingClientRect = () => ({ top: 0, bottom: 600, left: 0, right: 100, width: 100, height: 600, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+  container.scrollTop = 0;
+  [...queue.shadowRoot!.querySelectorAll<HTMLElement>('sonos-media-row')].forEach((row, i) => {
+    row.getBoundingClientRect = () =>
+      ({ top: i * 60, bottom: i * 60 + 60, left: 0, right: 100, width: 100, height: 60, x: 0, y: i * 60, toJSON: () => ({}) }) as DOMRect;
+  });
+}
+
+it('reveals a selection that changed while loading once loading finishes', async () => {
+  const { queue, items, scrollTo } = await createScrollList(6, 1);
+  document.body.append(queue);
+  await queue.updateComplete;
+  stubRowRects(queue);
+  await nextFrame();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 60, behavior: 'smooth' });
+
+  // Switching Music Assistant players: the new current track arrives
+  // while the queue is still loading, and afterwards only loading
+  // and the items change. The previous track's scroll must not count
+  // for the new selection, or it is never revealed.
+  scrollTo.mockClear();
+  queue.loading = true;
+  await queue.updateComplete;
+  queue.selectedIndex = 3;
+  await queue.updateComplete;
+  await nextFrame();
+  expect(scrollTo).not.toHaveBeenCalled();
+  queue.loading = false;
+  queue.displayItems = [...items];
+  await queue.updateComplete;
+  stubRowRects(queue);
+  await nextFrame();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 180, behavior: 'smooth' });
+
+  // A selection change under drag suppression stays suppressed: no
+  // scroll then, and no delayed scroll on a later refresh either.
+  scrollTo.mockClear();
+  queue.suppressScrollToSelected = true;
+  await queue.updateComplete;
+  queue.selectedIndex = 4;
+  await queue.updateComplete;
+  await nextFrame();
+  expect(scrollTo).not.toHaveBeenCalled();
+  queue.suppressScrollToSelected = false;
+  queue.displayItems = [...items];
+  await queue.updateComplete;
+  await nextFrame();
+  expect(scrollTo).not.toHaveBeenCalled();
+  delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+});
+
+it('re-scrolls the highlighted row when turning off show only matches moves it', async () => {
+  const { queue, items, scrollTo } = await createScrollList(8, 1);
+  queue.shownIndices = [0, 2, 4, 6];
+  queue.displayItems = queue.shownIndices.map((i) => items[i]);
+  queue.searchHighlightIndex = 4;
+  document.body.append(queue);
+  await queue.updateComplete;
+  stubRowRects(queue);
+  await nextFrame();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 120, behavior: 'smooth' });
+
+  // Turning filtering off moves the highlighted row from displayed
+  // position 2 to 4 without changing the highlight or selection
+  // index; it must be scrolled back into view.
+  scrollTo.mockClear();
+  queue.shownIndices = [];
+  queue.displayItems = items;
+  await queue.updateComplete;
+  stubRowRects(queue);
+  await nextFrame();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 240, behavior: 'smooth' });
+
+  // An ordinary queue refresh (fresh arrays, same positions) must
+  // not scroll again.
+  scrollTo.mockClear();
+  queue.shownIndices = [];
+  queue.displayItems = [...items];
+  await queue.updateComplete;
+  await nextFrame();
+  expect(scrollTo).not.toHaveBeenCalled();
+  delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+});
+
+it('re-scrolls the current row when turning off show only matches moves it and nothing is highlighted', async () => {
+  const { queue, items, scrollTo } = await createScrollList(8, 3);
+  queue.shownIndices = [1, 3, 5];
+  queue.displayItems = queue.shownIndices.map((i) => items[i]);
+  document.body.append(queue);
+  await queue.updateComplete;
+  stubRowRects(queue);
+  await nextFrame();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 60, behavior: 'smooth' });
+
+  scrollTo.mockClear();
+  queue.shownIndices = [];
+  queue.displayItems = items;
+  await queue.updateComplete;
+  stubRowRects(queue);
+  await nextFrame();
+  expect(scrollTo).toHaveBeenCalledWith({ top: 180, behavior: 'smooth' });
+
+  scrollTo.mockClear();
+  queue.shownIndices = [];
+  queue.displayItems = [...items];
+  await queue.updateComplete;
+  await nextFrame();
+  expect(scrollTo).not.toHaveBeenCalled();
+  delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+});
+
+it('does not yank back to the playing track after the initial scroll went to a search highlight', async () => {
+  const { queue, items, scrollTo } = await createScrollList(8, 1);
+  // Restoring a saved queue search: the highlight arrives together
+  // with the initial selection, and the highlight scroll wins.
+  queue.searchHighlightIndex = 5;
+  document.body.append(queue);
+  await queue.updateComplete;
+  stubRowRects(queue);
+  await nextFrame();
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  expect(scrollTo).toHaveBeenCalledWith({ top: 300, behavior: 'smooth' });
+
+  // The next queue refresh with the same selection must not scroll
+  // back to the playing track and lose the search position.
+  scrollTo.mockClear();
+  queue.displayItems = [...items];
+  await queue.updateComplete;
+  await nextFrame();
+  expect(scrollTo).not.toHaveBeenCalled();
+  delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
 });
