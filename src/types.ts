@@ -346,6 +346,12 @@ export interface PredefinedGroup<T = PredefinedGroupPlayer> {
   crossfade?: boolean;
   touchControls?: boolean;
   statusLight?: boolean;
+  tapAction?: TapAction;
+}
+
+export interface TapAction {
+  action: string;
+  [key: string]: unknown;
 }
 
 export interface PredefinedGroupPlayer<T = MediaPlayer> {
