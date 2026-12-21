@@ -28,7 +28,9 @@ export class SearchBar extends LitElement {
   }
 
   focusInput() {
-    this.updateComplete.then(() => this.input?.focus());
+    // preventScroll: opening search must not scroll the dashboard
+    // around the card to reveal the input.
+    this.updateComplete.then(() => this.input?.focus({ preventScroll: true }));
   }
 
   private onInput(e: Event) {

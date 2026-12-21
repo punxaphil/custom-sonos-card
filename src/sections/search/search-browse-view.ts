@@ -6,12 +6,18 @@ import Store from '../../model/store';
 import { MEDIA_ITEM_SELECTED } from '../../constants';
 import { customEvent } from '../../utils/utils';
 import { toMediaPlayerItem, getMediaTypeIcon, providerLabel, toggleMassItemProperty } from './search-utils';
+import { scrollContainerToChild } from '../../utils/scroll-utils';
 import '../../components/media-row';
 import '../../components/icon-button';
 import { mdiAccessPoint, mdiArrowLeft, mdiHeart, mdiHeartOutline, mdiPlay, mdiPlayBoxMultiple, mdiPlaylistPlus, mdiSkipNext, mdiSkipNextCircle } from '@mdi/js';
 import { SearchResultItem } from './search.types';
 import type { EnqueueMode } from '../../types';
 import type { MusicAssistantService } from '../../services/music-assistant-service';
+
+interface VirtualizerElement extends HTMLElement {
+  element(index: number): { scrollIntoView(options?: ScrollIntoViewOptions): void } | undefined;
+  layoutComplete?: Promise<void>;
+}
 
 export class SearchBrowseView extends LitElement {
   @property({ attribute: false }) store!: Store;
@@ -111,6 +117,7 @@ export class SearchBrowseView extends LitElement {
     return html`
       <sonos-media-row
         tabindex="-1"
+        data-index=${index}
         @click=${() => this.onBrowseItemClick(index)}
         .item=${twoLine ? { ...mediaPlayerItem, title: browseItem.title } : mediaPlayerItem}
         .twoLine=${twoLine}
@@ -124,23 +131,66 @@ export class SearchBrowseView extends LitElement {
     `;
   };
 
-  private handleListKeydown = (e: KeyboardEvent) => {
-    // ha-list-base Home/End only sees mounted rows; in the virtualized list
-    // that stops at the overscan window. Navigate by logical index instead.
-    if ((e.key !== 'Home' && e.key !== 'End') || this.browseResults.length <= 100) {
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-    const index = e.key === 'Home' ? 0 : this.browseResults.length - 1;
-    const virtualizer = this.shadowRoot?.querySelector('sonos-lit-virtualizer') as
-      (HTMLElement & { element?: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void } }) | null;
-    virtualizer?.element?.(index)?.scrollIntoView({ block: 'nearest' });
-    requestAnimationFrame(() => {
-      const rows = this.shadowRoot?.querySelectorAll<HTMLElement>('sonos-media-row');
-      rows?.[e.key === 'Home' ? 0 : rows.length - 1]?.focus();
-    });
+  // ha-list-base Home/End only sees mounted rows; in the virtualized list
+  // that stops at the overscan window. Navigate by logical index instead.
+  // Handling it here for the plain list too keeps the jump inside the
+  // browse container: ha-list-base focuses the row, and a focus without
+  // preventScroll scrolls every scrollable ancestor, dashboard included.
+  // Capture phase plus stopImmediatePropagation, because ha-list-base
+  // binds its own Home/End keydown listener on the same host element:
+  // a plain stopPropagation would leave that listener running.
+  private handleListKeydown = {
+    capture: true,
+    handleEvent: (e: KeyboardEvent) => {
+      if ((e.key !== 'Home' && e.key !== 'End') || this.browseResults.length === 0) {
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const index = e.key === 'Home' ? 0 : this.browseResults.length - 1;
+      void this.scrollToBrowseIndex(index);
+    },
   };
+
+  // Scrolls only the browse container, never the dashboard around the
+  // card (same pattern as the queue list, maxi-media-player #211): a
+  // rendered row moves its container directly, because the
+  // virtualizer's element() proxy delegates to the row's native
+  // scrollIntoView() for rendered rows, which scrolls every ancestor.
+  // The proxy is only used when the target row is outside the
+  // rendered range, where it scrolls the virtualizer container alone.
+  private async scrollToBrowseIndex(index: number): Promise<void> {
+    const findRow = () => this.shadowRoot?.querySelector<HTMLElement>(`sonos-media-row[data-index="${index}"]`) ?? null;
+    const virtualizer = this.shadowRoot?.querySelector<VirtualizerElement>('sonos-lit-virtualizer');
+    let row = findRow();
+    if (virtualizer) {
+      if (row) {
+        scrollContainerToChild(virtualizer, row, 'nearest', 'auto');
+      } else {
+        virtualizer.element(index)?.scrollIntoView({ block: 'nearest' });
+        await virtualizer.layoutComplete;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        row = findRow();
+      }
+    } else if (row) {
+      const list = this.shadowRoot?.querySelector<HTMLElement>('.list');
+      // The ha-list-base host is not the scroller: its shadow-root
+      // base part is full height with overflow-x hidden, which makes
+      // vertical overflow compute to auto, so the base element owns
+      // scrolling. Fall back to the host if there is no shadow root.
+      const scroller = list?.shadowRoot?.querySelector<HTMLElement>('.base') ?? list;
+      if (scroller) {
+        scrollContainerToChild(scroller, row, 'nearest', 'auto');
+      }
+    }
+    // Focus the inner list item, not the media-row wrapper: the
+    // wrapper does not delegate focus, and ha-list-base activation
+    // (Enter/Space) and active-row tracking key off the inner item.
+    // preventScroll: focusing must not scroll the dashboard either;
+    // the container scroll above already put the row in view.
+    const focusTarget = row?.shadowRoot?.querySelector<HTMLElement>('ha-list-item-button') ?? row;
+    focusTarget?.focus({ preventScroll: true });
+  }
 
   private get isHeaderFavorite(): boolean {
     return this.headerFavorite ?? this.item?.favorite ?? false;
