@@ -3,6 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import type Store from '../../model/store';
 import type { MediaPlayerItem } from '../../types';
 import { customEvent } from '../../utils/utils';
+import { scrollContainerToChild } from '../../utils/scroll-utils';
 import type { QueueListAction } from './queue.types';
 import '../../components/media-row';
 import '../../upstream/resources/virtualizer';
@@ -64,15 +65,37 @@ export class QueueList extends LitElement {
     return this.shownIndices.length > 0 ? this.shownIndices.indexOf(realIndex) : realIndex;
   }
 
-  scrollToItem(index: number) {
-    // In a virtualized list the target row may not be in the DOM; the
-    // virtualizer's element() proxy scrolls it into view regardless.
+  // Scrolls only this list's own container, never the dashboard
+  // around the card: a row's scrollIntoView() scrolls every
+  // scrollable ancestor, which made the whole dashboard jump on
+  // every track change (maxi-media-player #211). Returns whether a
+  // scroll was actually started.
+  scrollToItem(index: number, block: 'start' | 'nearest' = 'start'): boolean {
     const virtualizer = this.virtualizerElement();
     if (virtualizer) {
-      virtualizer.element(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return;
+      const realIndex = this.shownIndices.length > 0 ? this.shownIndices[index] : index;
+      const row = this.shadowRoot?.querySelector<HTMLElement>(`sonos-media-row[data-real-index="${realIndex}"]`);
+      if (row) {
+        // The row is rendered, so move the virtualizer container
+        // directly. The element() proxy would delegate to the row's
+        // native scrollIntoView() here and scroll the dashboard too.
+        scrollContainerToChild(virtualizer, row, block);
+        return true;
+      }
+      // The target row is outside the rendered range and not in the
+      // DOM; the virtualizer's element() proxy scrolls its own
+      // container to it in that case.
+      const proxy = virtualizer.element(index);
+      proxy?.scrollIntoView({ behavior: 'smooth', block });
+      return proxy !== undefined;
     }
-    this.shadowRoot?.querySelectorAll('sonos-media-row')?.[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const container = this.shadowRoot?.querySelector<HTMLElement>('.list');
+    const row = this.shadowRoot?.querySelectorAll<HTMLElement>('sonos-media-row')?.[index];
+    if (!container || !row) {
+      return false;
+    }
+    scrollContainerToChild(container, row, block);
+    return true;
   }
 
   disconnectedCallback() {
@@ -152,7 +175,6 @@ export class QueueList extends LitElement {
         .canMoveUp=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && realIndex > this.selectedIndex + 1}
         .canMoveDown=${showItemControls && !this.selectMode && this.selectedIndex >= 0 && afterCurrent && realIndex < lastShownIndex}
         .controlsDisabled=${this.operationRunning}
-        .suppressScrollToSelected=${this.virtualized || this.suppressScrollToSelected || this.draggedIndex !== null}
         .dropPosition=${this.dropIndex === realIndex ? this.dropPosition : null}
         .dragging=${this.draggedIndex === realIndex}
         .dragOffsetY=${this.pointerDragging && this.draggedIndex === realIndex ? this.pointerOffsetY : null}
@@ -361,7 +383,7 @@ export class QueueList extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
-    this.scrollVirtualizedToSelectedOrHighlight(changed);
+    this.scrollToSelectedOrHighlight(changed);
     if (this.pendingFocusIndex === null || this.operationRunning) {
       return;
     }
@@ -378,13 +400,13 @@ export class QueueList extends LitElement {
     void this.focusRowHandle(realIndex);
   }
 
-  // In a virtualized list the selected/highlighted row may not exist
-  // in the DOM, so the row cannot scroll itself into view; the list
-  // scrolls via the virtualizer instead. Rows get
-  // suppressScrollToSelected in this mode for the same reason (a
-  // recycled row becoming selected must not yank the list).
-  private scrollVirtualizedToSelectedOrHighlight(changed: PropertyValues): void {
-    if (!this.virtualized || this.loading) {
+  // The list owns scrolling to the selected/highlighted row, in
+  // both the plain and the virtualized list: rows scrolling
+  // themselves into view also scrolled the dashboard around the
+  // card (maxi-media-player #211), and in a virtualized list the
+  // row may not even exist in the DOM.
+  private scrollToSelectedOrHighlight(changed: PropertyValues): void {
+    if (this.loading) {
       return;
     }
     if (changed.has('searchHighlightIndex') && this.searchHighlightIndex >= 0) {
@@ -397,12 +419,16 @@ export class QueueList extends LitElement {
     if (this.suppressScrollToSelected || this.draggedIndex !== null || this.selectedIndex < 0) {
       return;
     }
-    const firstItems = changed.has('displayItems') && !this.hasScrolledToSelected;
-    if (changed.has('selectedIndex') || firstItems) {
+    // Scroll on track change, and once when the queue first shows
+    // (items, selection and loading can arrive in any order, so keep
+    // trying on those changes until a scroll actually happened).
+    // Later queue refreshes with the same selection must not yank
+    // the list away from where the user scrolled it.
+    const relevantChange = changed.has('selectedIndex') || changed.has('displayItems') || changed.has('loading');
+    if (relevantChange && (changed.has('selectedIndex') || !this.hasScrolledToSelected)) {
       const displayIndex = this.displayIndexFor(this.selectedIndex);
-      if (displayIndex >= 0) {
+      if (displayIndex >= 0 && this.scrollToItem(displayIndex)) {
         this.hasScrolledToSelected = true;
-        this.scrollToItem(displayIndex);
       }
     }
   }
@@ -418,12 +444,23 @@ export class QueueList extends LitElement {
       if (displayIndex < 0 || !virtualizer) {
         return;
       }
+      // The row is outside the rendered range, so the proxy scrolls
+      // only the virtualizer container (it delegates to the row's
+      // native scrollIntoView() only for rendered rows, which would
+      // scroll the dashboard as well).
       virtualizer.element(displayIndex)?.scrollIntoView({ block: 'nearest' });
       await virtualizer.layoutComplete;
       await new Promise((resolve) => requestAnimationFrame(resolve));
       row = findRow();
+    } else {
+      const displayIndex = this.displayIndexFor(realIndex);
+      if (displayIndex >= 0) {
+        this.scrollToItem(displayIndex, 'nearest');
+      }
     }
-    row?.shadowRoot?.querySelector<HTMLElement>('.drag-handle')?.focus();
+    // preventScroll: focusing must not scroll the dashboard either;
+    // the container scroll above already put the row in view.
+    row?.shadowRoot?.querySelector<HTMLElement>('.drag-handle')?.focus({ preventScroll: true });
   }
 
   private onDrop(targetIndex: number, position: 'before' | 'after') {

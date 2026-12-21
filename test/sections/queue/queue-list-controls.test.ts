@@ -333,7 +333,7 @@ it('scrolls the list while a touch drag is held near the bottom edge', async () 
   expect(list.scrollTop).toBe(scrollAfterDrop);
 });
 
-it('scrolls the current song to the top of the screen, not the middle', async () => {
+it('scrolls only the list container to the current song, never the dashboard around it', async () => {
   const queue = document.createElement('sonos-queue-list') as QueueList;
   const store: Store = Object.create(Store.prototype);
   store.config = {
@@ -352,18 +352,36 @@ it('scrolls the current song to the top of the screen, not the middle', async ()
   const rows = [...queue.shadowRoot!.querySelectorAll<LitElement>('sonos-media-row')];
   rows.forEach((row) => (row.scrollIntoView = vi.fn()));
   await Promise.all(rows.map((row) => row.updateComplete));
+  const container = queue.shadowRoot!.querySelector<HTMLElement>('.list')!;
+  const stubRect = (el: HTMLElement, top: number, bottom: number) => {
+    el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  };
+  stubRect(container, 100, 400);
+  stubRect(rows[2], 300, 356);
+  container.scrollTop = 50;
+  container.scrollTo = vi.fn();
 
-  // scrollToItem puts the row at the top of the list.
+  // scrollToItem puts the row at the top of the list by scrolling the
+  // list container only. A row scrollIntoView would also scroll the
+  // dashboard around the card (maxi-media-player #211).
   queue.scrollToItem(2);
-  expect(rows[2].scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  expect(container.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
+  expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
 
-  // When another row becomes the current one, it scrolls itself to the top.
-  rows[2].scrollIntoView = vi.fn();
+  // When another row becomes the current one (track change), the list
+  // scrolls its container the same way.
+  (container.scrollTo as ReturnType<typeof vi.fn>).mockClear();
   queue.selectedIndex = 2;
   await queue.updateComplete;
-  await Promise.all(rows.map((row) => row.updateComplete));
-  await new Promise((r) => setTimeout(r, 10));
-  expect(rows[2].scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  expect(container.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
+  expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
+
+  // A search highlight jump scrolls the container too.
+  (container.scrollTo as ReturnType<typeof vi.fn>).mockClear();
+  queue.searchHighlightIndex = 2;
+  await queue.updateComplete;
+  expect(container.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
+  expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
 });
 
 it('does not scroll rows into view while a drag is running', async () => {
@@ -386,12 +404,15 @@ it('does not scroll rows into view while a drag is running', async () => {
   rows.forEach((row) => (row.scrollIntoView = vi.fn()));
   await Promise.all(rows.map((row) => row.updateComplete));
 
+  const container = queue.shadowRoot!.querySelector<HTMLElement>('.list')!;
+  container.scrollTo = vi.fn();
   queue.suppressScrollToSelected = true;
   await queue.updateComplete;
   queue.selectedIndex = 2;
   await queue.updateComplete;
   await Promise.all(rows.map((row) => row.updateComplete));
   await new Promise((r) => setTimeout(r, 10));
+  expect(container.scrollTo).not.toHaveBeenCalled();
   expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
 });
 

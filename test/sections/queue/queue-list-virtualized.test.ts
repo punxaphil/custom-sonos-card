@@ -87,6 +87,46 @@ it('scrolls to a row through the virtualizer element proxy', async () => {
   expect(element).toHaveBeenCalledWith(650);
 });
 
+it('scrolls only the virtualizer container when the target row is already rendered', async () => {
+  const queue = makeQueue(727);
+  document.body.append(queue);
+  await queue.updateComplete;
+
+  const virtualizer = queue.shadowRoot!.querySelector('sonos-lit-virtualizer') as HTMLElement & {
+    element: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void };
+  };
+  const element = vi.fn(() => ({ scrollIntoView: vi.fn() }));
+  virtualizer.element = element;
+  const stubRect = (el: HTMLElement, top: number, bottom: number) => {
+    el.getBoundingClientRect = () => ({ top, bottom, left: 0, right: 100, width: 100, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  };
+  stubRect(virtualizer, 100, 400);
+  virtualizer.scrollTop = 50;
+  virtualizer.scrollTo = vi.fn();
+
+  // A rendered row (the usual track-change case: the next song is in
+  // the overscan range) must not go through the element() proxy: the
+  // proxy delegates to the row's native scrollIntoView, which also
+  // scrolls the dashboard around the card (maxi-media-player #211).
+  const row = document.createElement('sonos-media-row') as HTMLElement & { store: unknown; item: unknown };
+  row.store = queue.store;
+  row.item = { title: 'Artist 500 - Song 500', media_content_id: 'id-500', media_content_type: 'music' };
+  row.setAttribute('data-real-index', '500');
+  row.scrollIntoView = vi.fn();
+  stubRect(row, 300, 356);
+  virtualizer.append(row);
+
+  queue.scrollToItem(500);
+  expect(virtualizer.scrollTo).toHaveBeenCalledWith({ top: 250, behavior: 'smooth' });
+  expect(element).not.toHaveBeenCalled();
+  expect(row.scrollIntoView).not.toHaveBeenCalled();
+
+  // A row outside the rendered range still goes through the proxy,
+  // which scrolls only the virtualizer container in that case.
+  queue.scrollToItem(501);
+  expect(element).toHaveBeenCalledWith(501);
+});
+
 it('keeps virtualized rows full width with the virtualizer as the only scroller', async () => {
   const { QueueList } = await import('../../../src/sections/queue/queue-list');
   const cssText = (QueueList.styles as { cssText: string }).cssText;

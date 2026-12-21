@@ -1,4 +1,4 @@
-import { css, html, LitElement, nothing, PropertyValues } from 'lit';
+import { css, html, LitElement, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { styleMap } from 'lit/directives/style-map.js';
@@ -32,7 +32,6 @@ class MediaRow extends LitElement {
   @property({ type: Boolean }) canMoveUp = false;
   @property({ type: Boolean }) canMoveDown = false;
   @property({ type: Boolean }) controlsDisabled = false;
-  @property({ type: Boolean }) suppressScrollToSelected = false;
   @property({ attribute: false }) dropPosition: 'before' | 'after' | null = null;
   @property({ type: Boolean }) dragging = false;
   @property({ attribute: false }) dragOffsetY: number | null = null;
@@ -294,32 +293,6 @@ class MediaRow extends LitElement {
     e.stopPropagation();
     if (!this.controlsDisabled && !this.libraryLoading) {
       this.dispatchEvent(customEvent('library-toggle', { isInLibrary: this.isInLibrary }));
-    }
-  }
-
-  protected async firstUpdated(_changedProperties: PropertyValues) {
-    super.firstUpdated(_changedProperties);
-    await this.scrollToSelected(_changedProperties);
-  }
-
-  protected async updated(_changedProperties: PropertyValues) {
-    super.updated(_changedProperties);
-    await this.scrollToSelected(_changedProperties);
-  }
-
-  private async scrollToSelected(changedProperties: PropertyValues) {
-    await new Promise((r) => setTimeout(r, 0));
-    // Never scroll while a drag-and-drop move runs: the current item's
-    // index shifts when the moved item is reordered around it, and the
-    // row that becomes selected would otherwise yank the list.
-    if (this.suppressScrollToSelected) {
-      return;
-    }
-    const selectedChanged = changedProperties.has('selected') && this.selected;
-    const highlightChanged = changedProperties.has('searchHighlight') && this.searchHighlight;
-    if ((selectedChanged || highlightChanged) && typeof this.scrollIntoView === 'function') {
-      // The current song goes to the top of the screen, not the middle.
-      this.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
