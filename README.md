@@ -252,7 +252,7 @@ predefinedGroups:
       - media_player.bedroom
 ```
 
-And the matching script in Home Assistant (for example in `scripts.yaml` or created in the script editor):
+And the matching script in Home Assistant. This is the `scripts.yaml` form; if you create the script in the script editor instead, name it "Quiet Evening" (so it becomes `script.quiet_evening`) and paste only the `alias`/`sequence` part — the editor does not want the `quiet_evening:` wrapper:
 
 ```yaml
 quiet_evening:
