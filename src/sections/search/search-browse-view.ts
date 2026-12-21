@@ -131,19 +131,25 @@ export class SearchBrowseView extends LitElement {
     `;
   };
 
-  private handleListKeydown = (e: KeyboardEvent) => {
-    // ha-list-base Home/End only sees mounted rows; in the virtualized list
-    // that stops at the overscan window. Navigate by logical index instead.
-    // Handling it here for the plain list too keeps the jump inside the
-    // browse container: ha-list-base focuses the row, and a focus without
-    // preventScroll scrolls every scrollable ancestor, dashboard included.
-    if ((e.key !== 'Home' && e.key !== 'End') || this.browseResults.length === 0) {
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-    const index = e.key === 'Home' ? 0 : this.browseResults.length - 1;
-    void this.scrollToBrowseIndex(index);
+  // ha-list-base Home/End only sees mounted rows; in the virtualized list
+  // that stops at the overscan window. Navigate by logical index instead.
+  // Handling it here for the plain list too keeps the jump inside the
+  // browse container: ha-list-base focuses the row, and a focus without
+  // preventScroll scrolls every scrollable ancestor, dashboard included.
+  // Capture phase plus stopImmediatePropagation, because ha-list-base
+  // binds its own Home/End keydown listener on the same host element:
+  // a plain stopPropagation would leave that listener running.
+  private handleListKeydown = {
+    capture: true,
+    handleEvent: (e: KeyboardEvent) => {
+      if ((e.key !== 'Home' && e.key !== 'End') || this.browseResults.length === 0) {
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const index = e.key === 'Home' ? 0 : this.browseResults.length - 1;
+      void this.scrollToBrowseIndex(index);
+    },
   };
 
   // Scrolls only the browse container, never the dashboard around the
@@ -168,13 +174,22 @@ export class SearchBrowseView extends LitElement {
       }
     } else if (row) {
       const list = this.shadowRoot?.querySelector<HTMLElement>('.list');
-      if (list) {
-        scrollContainerToChild(list, row, 'nearest', 'auto');
+      // The ha-list-base host is not the scroller: its shadow-root
+      // base part is full height with overflow-x hidden, which makes
+      // vertical overflow compute to auto, so the base element owns
+      // scrolling. Fall back to the host if there is no shadow root.
+      const scroller = list?.shadowRoot?.querySelector<HTMLElement>('.base') ?? list;
+      if (scroller) {
+        scrollContainerToChild(scroller, row, 'nearest', 'auto');
       }
     }
+    // Focus the inner list item, not the media-row wrapper: the
+    // wrapper does not delegate focus, and ha-list-base activation
+    // (Enter/Space) and active-row tracking key off the inner item.
     // preventScroll: focusing must not scroll the dashboard either;
     // the container scroll above already put the row in view.
-    row?.focus({ preventScroll: true });
+    const focusTarget = row?.shadowRoot?.querySelector<HTMLElement>('ha-list-item-button') ?? row;
+    focusTarget?.focus({ preventScroll: true });
   }
 
   private get isHeaderFavorite(): boolean {

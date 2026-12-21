@@ -58,15 +58,39 @@ function pressKey(element: SearchBrowseView, key: 'Home' | 'End') {
   return event;
 }
 
-function fakeRow(element: SearchBrowseView, index: number, top: number, bottom: number) {
-  const row = document.createElement('sonos-media-row') as HTMLElement & { store: unknown; item: unknown };
+// A rendered row with mocked scroll/focus. Focus must land on the
+// inner ha-list-item-button (the element ha-list-base tracks and
+// activates), not on the media-row wrapper, which does not delegate
+// focus. The row is rendered detached first so the inner item exists
+// before the test places the row.
+async function fakeRow(element: SearchBrowseView, index: number, top: number, bottom: number) {
+  const row = document.createElement('sonos-media-row') as HTMLElement & { store: unknown; item: unknown; updateComplete: Promise<boolean> };
   row.store = element.store;
   row.item = { title: `Track ${index}`, media_content_id: `library://track/${index}`, media_content_type: 'music' };
   row.setAttribute('data-index', String(index));
   row.scrollIntoView = vi.fn();
   row.focus = vi.fn();
   stubRect(row, top, bottom);
-  return row;
+  document.body.append(row);
+  await row.updateComplete;
+  const inner = row.shadowRoot!.querySelector<HTMLElement>('ha-list-item-button')!;
+  expect(inner).not.toBeNull();
+  inner.focus = vi.fn();
+  row.remove();
+  return { row, inner };
+}
+
+async function mockRowFocus(rows: HTMLElement[]) {
+  const inners: HTMLElement[] = [];
+  for (const row of rows) {
+    await (row as HTMLElement & { updateComplete: Promise<boolean> }).updateComplete;
+    row.scrollIntoView = vi.fn();
+    row.focus = vi.fn();
+    const inner = row.shadowRoot!.querySelector<HTMLElement>('ha-list-item-button')!;
+    inner.focus = vi.fn();
+    inners.push(inner);
+  }
+  return inners;
 }
 
 describe('search browse Home/End scrolling', () => {
@@ -83,7 +107,7 @@ describe('search browse Home/End scrolling', () => {
     virtualizer.scrollTo = vi.fn();
     // Last row rendered (in the overscan range) but below the fold:
     // aligning its bottom with the container bottom is 50 + (456 - 400).
-    const row = fakeRow(element, 149, 400, 456);
+    const { row, inner } = await fakeRow(element, 149, 400, 456);
     virtualizer.append(row);
 
     const event = pressKey(element, 'End');
@@ -94,7 +118,8 @@ describe('search browse Home/End scrolling', () => {
     // scrollIntoView here, scrolling the dashboard too (#211).
     expect(proxy).not.toHaveBeenCalled();
     expect(row.scrollIntoView).not.toHaveBeenCalled();
-    expect(row.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(inner.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(row.focus).not.toHaveBeenCalled();
   });
 
   it('Home scrolls only the virtualizer container when the first row is already rendered', async () => {
@@ -108,7 +133,7 @@ describe('search browse Home/End scrolling', () => {
     virtualizer.scrollTop = 500;
     virtualizer.scrollTo = vi.fn();
     // First row rendered above the fold: 500 + (44 - 100) = 444.
-    const row = fakeRow(element, 0, 44, 100);
+    const { row, inner } = await fakeRow(element, 0, 44, 100);
     virtualizer.append(row);
 
     pressKey(element, 'Home');
@@ -116,7 +141,8 @@ describe('search browse Home/End scrolling', () => {
     expect(virtualizer.scrollTo).toHaveBeenCalledWith({ top: 444, behavior: 'auto' });
     expect(proxy).not.toHaveBeenCalled();
     expect(row.scrollIntoView).not.toHaveBeenCalled();
-    expect(row.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(inner.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(row.focus).not.toHaveBeenCalled();
   });
 
   it('End uses the virtualizer proxy only when the last row is outside the rendered range', async () => {
@@ -130,7 +156,7 @@ describe('search browse Home/End scrolling', () => {
     Object.defineProperty(virtualizer, 'layoutComplete', { value: Promise.resolve() });
     // No rendered rows in jsdom; the proxy scroll renders the target
     // row, simulated by appending it from the proxy call.
-    const row = fakeRow(element, 149, 344, 400);
+    const { row, inner } = await fakeRow(element, 149, 344, 400);
     const proxyScrollIntoView = vi.fn(() => virtualizer.append(row));
     const proxy = vi.fn(() => ({ scrollIntoView: proxyScrollIntoView }));
     virtualizer.element = proxy;
@@ -141,32 +167,66 @@ describe('search browse Home/End scrolling', () => {
     expect(proxyScrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
     expect(virtualizer.scrollTo).not.toHaveBeenCalled();
     await vi.waitFor(() => {
-      expect(row.focus).toHaveBeenCalledWith({ preventScroll: true });
+      expect(inner.focus).toHaveBeenCalledWith({ preventScroll: true });
     });
     expect(row.scrollIntoView).not.toHaveBeenCalled();
+    expect(row.focus).not.toHaveBeenCalled();
   });
 
-  it('End in the plain list scrolls only the list container', async () => {
+  it('does not let the ha-list-base host keydown listener also handle Home/End', async () => {
+    const element = await makeBrowseView(150);
+    const list = element.shadowRoot!.querySelector<HTMLElement>('ha-list-base')!;
+    const virtualizer = element.shadowRoot!.querySelector('sonos-lit-virtualizer') as HTMLElement & {
+      element: (index: number) => { scrollIntoView: (options?: ScrollIntoViewOptions) => void };
+    };
+    virtualizer.element = vi.fn(() => ({ scrollIntoView: vi.fn() }));
+    stubRect(virtualizer, 100, 400);
+    virtualizer.scrollTop = 50;
+    virtualizer.scrollTo = vi.fn();
+    const { row } = await fakeRow(element, 149, 400, 456);
+    virtualizer.append(row);
+    // ha-list-base binds its own Home/End keydown listener on the
+    // host element (tinykeys in connectedCallback) and focuses
+    // without preventScroll. A bubble-phase handler with plain
+    // stopPropagation on the same host would leave it running; the
+    // capture handler must stop it before it fires.
+    const haListener = vi.fn();
+    list.addEventListener('keydown', haListener);
+
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, composed: true, cancelable: true }));
+
+    expect(haListener).not.toHaveBeenCalled();
+    expect(virtualizer.scrollTo).toHaveBeenCalledWith({ top: 106, behavior: 'auto' });
+  });
+
+  it('End in the plain list scrolls only the inner base scroller', async () => {
     const element = await makeBrowseView(3);
     expect(element.shadowRoot!.querySelector('sonos-lit-virtualizer')).toBeNull();
     const list = element.shadowRoot!.querySelector<HTMLElement>('.list')!;
-    stubRect(list, 100, 400);
-    list.scrollTop = 50;
+    // In Home Assistant the ha-list-base shadow-root base part owns
+    // scrolling (full height, overflow-x hidden makes overflow-y
+    // compute to auto); the host does not scroll. Simulate that
+    // shadow root: only the inner base may receive the scroll.
+    const base = document.createElement('div');
+    base.className = 'base';
+    list.attachShadow({ mode: 'open' }).append(base);
+    stubRect(base, 100, 400);
+    base.scrollTop = 50;
+    base.scrollTo = vi.fn();
     list.scrollTo = vi.fn();
     const rows = [...element.shadowRoot!.querySelectorAll<HTMLElement>('sonos-media-row')];
     expect(rows).toHaveLength(3);
-    rows.forEach((row) => {
-      row.scrollIntoView = vi.fn();
-      row.focus = vi.fn();
-    });
+    const inners = await mockRowFocus(rows);
     stubRect(rows[2], 400, 456);
 
     pressKey(element, 'End');
 
-    expect(list.scrollTo).toHaveBeenCalledWith({ top: 106, behavior: 'auto' });
+    expect(base.scrollTo).toHaveBeenCalledWith({ top: 106, behavior: 'auto' });
+    expect(list.scrollTo).not.toHaveBeenCalled();
     expect(rows[2].scrollIntoView).not.toHaveBeenCalled();
-    expect(rows[2].focus).toHaveBeenCalledWith({ preventScroll: true });
-    expect(rows[0].focus).not.toHaveBeenCalled();
+    expect(inners[2].focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(rows[2].focus).not.toHaveBeenCalled();
+    expect(inners[0].focus).not.toHaveBeenCalled();
   });
 
   it('Home in the plain list scrolls only the list container', async () => {
@@ -176,17 +236,15 @@ describe('search browse Home/End scrolling', () => {
     list.scrollTop = 500;
     list.scrollTo = vi.fn();
     const rows = [...element.shadowRoot!.querySelectorAll<HTMLElement>('sonos-media-row')];
-    rows.forEach((row) => {
-      row.scrollIntoView = vi.fn();
-      row.focus = vi.fn();
-    });
+    const inners = await mockRowFocus(rows);
     stubRect(rows[0], 44, 100);
 
     pressKey(element, 'Home');
 
     expect(list.scrollTo).toHaveBeenCalledWith({ top: 444, behavior: 'auto' });
     expect(rows[0].scrollIntoView).not.toHaveBeenCalled();
-    expect(rows[0].focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(inners[0].focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(rows[0].focus).not.toHaveBeenCalled();
   });
 });
 
