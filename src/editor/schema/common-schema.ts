@@ -142,6 +142,7 @@ export const COMMON_SCHEMA = [
   {
     name: 'volumeStepSize',
     type: 'integer',
+    help: 'Step size for volume up/down buttons. player.volumeStepSize overrides this',
     valueMin: 1,
   },
   {

@@ -105,8 +105,12 @@ export default class MediaControlService {
     calculateVolume: (member: MediaPlayer, volumeStepSize: number) => number,
     stepDirection: string,
   ) {
-    if (this.config.volumeStepSize) {
-      await this.volumeWithStepSize(mainPlayer, updateMembers, this.config.volumeStepSize, calculateVolume);
+    // player.volumeStepSize wins over the top-level setting: it sits next to
+    // player.showVolumeUpAndDownButtons, where users naturally put it, and is
+    // the more specific of the two. The top-level setting keeps working.
+    const volumeStepSize = this.config.player?.volumeStepSize ?? this.config.volumeStepSize;
+    if (volumeStepSize) {
+      await this.volumeWithStepSize(mainPlayer, updateMembers, volumeStepSize, calculateVolume);
     } else {
       await this.volumeDefaultStep(mainPlayer, updateMembers, stepDirection);
     }

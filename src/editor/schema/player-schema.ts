@@ -203,4 +203,10 @@ export const PLAYER_SCHEMA = [
     help: 'Height of volume slider in player (rem)',
     valueMin: 0.1,
   },
+  {
+    name: 'volumeStepSize',
+    type: 'integer',
+    help: 'Step size for volume up/down buttons. Overrides the top-level volumeStepSize',
+    valueMin: 1,
+  },
 ];

@@ -347,6 +347,7 @@ player:
   showFastForwardAndRewindButtons: true # default is false, shows fast-forward and rewind buttons
   showSource: true # default is false. Will show the source (if available) in the player section.
   showVolumeUpAndDownButtons: true # default is false, shows buttons for increasing and decreasing volume in the player, volumes and grouping sections
+  volumeStepSize: 1 # Use this to change the step size when using volume up/down. Default is to use the step size of Home Assistant's media player integration. Overrides the top-level volumeStepSize if both are set.
   stopInsteadOfPause: true # default is false. Will show the stop button instead of the pause button when media is playing.
 ```
 
@@ -472,7 +473,7 @@ volumes:
 adjustVolumeRelativeToMainPlayer: true # default is false, which means all players will be set to the same volume as the main player. If set to true, volume will be adjusted relative to the main player in the group.
 changeVolumeOnSlide: true # default is false. If set to true, volume will be changed while sliding the volume slider. If false, volume will only be changed when releasing the slider.
 inverseGroupMuteState: true # default is false, which means that only if all players are muted, mute icon shows as 'muted'. If set to true, mute icon will show as 'muted' if any player is muted.
-volumeStepSize: 1 # Use this to change the step size when using volume up/down. Default is to use the step size of Home Assistant's media player integration.
+volumeStepSize: 1 # Use this to change the step size when using volume up/down. Default is to use the step size of Home Assistant's media player integration. Can also be set under player: (next to showVolumeUpAndDownButtons); if both are set, player.volumeStepSize wins.
 ```
 
 The volumes section lists the members of the selected player's group. Some group players do not expose their members to Home Assistant, for example Google Cast speaker groups, so only the group itself is shown. In that case, use the grouping section for individual volume control instead: it lists all entities from the card configuration with a volume slider each, so add the individual speakers to `entities` and include `grouping` in `sections`.

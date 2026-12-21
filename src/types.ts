@@ -143,6 +143,7 @@ export interface PlayerConfig {
   volumeEntityId?: string;
   volumeMuteButtonSize?: number;
   volumeSliderHeight?: number;
+  volumeStepSize?: number;
 }
 
 export interface FavoritesConfig {
