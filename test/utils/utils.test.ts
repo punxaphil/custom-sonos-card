@@ -89,6 +89,36 @@ describe('Utils', () => {
       // Assert
       expect(speakerList).toBe(pg.name);
     });
+    it('predefined groups with the same speakers pick the one whose volumes match', () => {
+      // Arrange
+      entityOne.attributes.volume_level = 0.1;
+      entityTwo.attributes.volume_level = 0.22;
+      const group = (name: string, volume: number, overrides: Record<string, number> = {}) =>
+        ({
+          name,
+          volume,
+          entities: groupMembers.map((i) => ({ player: { id: i }, volume: overrides[i] })),
+        }) as unknown as PredefinedGroup;
+      const loud = group('Loud', 40);
+      const quiet = group('Quiet', 10, { [entityTwo.entity_id]: 22 });
+      const mainPlayer: MediaPlayer = new MediaPlayer(entityOne, config, entities);
+      // Act
+      const speakerList = getSpeakerList(mainPlayer, [loud, quiet]);
+      // Assert
+      expect(speakerList).toBe('Quiet');
+    });
+    it('predefined groups with the same speakers fall back to the first when no volumes match', () => {
+      // Arrange
+      entityOne.attributes.volume_level = 0.33;
+      entityTwo.attributes.volume_level = 0.33;
+      const group = (name: string, volume: number) =>
+        ({ name, volume, entities: groupMembers.map((i) => ({ player: { id: i } })) }) as unknown as PredefinedGroup;
+      const mainPlayer: MediaPlayer = new MediaPlayer(entityOne, config, entities);
+      // Act
+      const speakerList = getSpeakerList(mainPlayer, [group('Loud', 40), group('Quiet', 10)]);
+      // Assert
+      expect(speakerList).toBe('Loud');
+    });
   });
 
   describe('dispatchActivePlayerId', () => {

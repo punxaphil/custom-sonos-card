@@ -9,19 +9,30 @@ import { GroupingItem } from '../model/grouping-item';
 export function getSpeakerList(mainPlayer: MediaPlayer, predefinedGroups: PredefinedGroup[] = []) {
   const playerIds = mainPlayer.members.map((member) => member.id).sort();
   if (predefinedGroups?.length) {
-    const found = predefinedGroups.find(
+    const found = predefinedGroups.filter(
       (pg) =>
         pg.entities
           .map((p) => p.player.id)
           .sort()
           .toString() === playerIds.toString(),
     );
-    if (found) {
-      return found.name;
+    if (found.length) {
+      return (found.find((pg) => volumesMatch(pg, mainPlayer)) ?? found[0]).name;
     }
   }
   const otherMembers = mainPlayer.members.filter((member) => member.id !== mainPlayer.id);
   return [mainPlayer.name, ...otherMembers.map((member) => member.name)].join(' + ');
+}
+
+function volumesMatch(pg: PredefinedGroup, mainPlayer: MediaPlayer) {
+  return pg.entities.every((pgp) => {
+    const volume = pgp.volume ?? pg.volume;
+    const member = mainPlayer.members.find((m) => m.id === pgp.player.id);
+    if (volume === undefined || !member || member.ignoreVolume) {
+      return true;
+    }
+    return Math.round(100 * (member.attributes.volume_level || 0)) === volume;
+  });
 }
 
 export function dispatchActivePlayerId(playerId: string, config: CardConfig, element: Element) {
