@@ -2,7 +2,7 @@ import { MediaPlayerItem, OperationProgress } from '../../types';
 import { BatchCallbacks, SearchResultItem } from './search.types';
 import type { EnqueueMode } from '../../types';
 import type { MusicAssistantService } from '../../services/music-assistant-service';
-import { queueItemsAfterCurrent } from '../../utils/batch-operation-utils';
+import { queueItemsAfterCurrent, queueItemsAtEnd } from '../../utils/batch-operation-utils';
 import { toMediaPlayerItem } from './search-utils';
 import Store from '../../model/store';
 
@@ -34,10 +34,19 @@ export async function executeBatchPlay(
   );
 }
 
-export async function executeBatchQueue(store: Store, items: MediaPlayerItem[], playMode: 'add' | 'next', callbacks: BatchCallbacks): Promise<void> {
+export async function executeBatchQueue(
+  store: Store,
+  items: MediaPlayerItem[],
+  playMode: 'add' | 'next' | 'replace_next',
+  callbacks: BatchCallbacks,
+): Promise<void> {
+  const playMedia = (item: MediaPlayerItem, enqueue: EnqueueMode) => store.mediaControlService.playMedia(store.activePlayer, item, enqueue);
   await runBatch(
     (onProgress, shouldCancel) =>
-      queueItemsAfterCurrent(items, (item) => store.mediaControlService.playMedia(store.activePlayer, item, playMode), onProgress, shouldCancel),
+      playMode === 'next'
+        ? queueItemsAfterCurrent(items, playMedia, onProgress, shouldCancel)
+        : // replace_next clears the queue, so only the first item uses it and the rest are added after it.
+          queueItemsAtEnd(items, (item) => playMedia(item, item === items[0] ? playMode : 'add'), onProgress, shouldCancel),
     { current: 0, total: items.length, label: 'Queueing' },
     callbacks,
   );
