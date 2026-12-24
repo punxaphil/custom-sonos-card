@@ -406,8 +406,9 @@ export default class MediaControlService {
   // to
   // spotify:track:6KfyfEiMAQJrMhRrP2Epm4
   private transformMediaContentId(id: string): string {
-    if (!id) {
-      return '';
+    // Only Sonos queue uris (x-...) are wrapped; other ids must be sent unchanged.
+    if (!id.startsWith('x-')) {
+      return id;
     }
     try {
       const withoutQuery = id.split('?')[0];
