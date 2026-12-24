@@ -1,4 +1,4 @@
-import { CalculateVolume, CardConfig, MediaPlayerItem, PredefinedGroup } from '../types';
+import { CalculateVolume, CardConfig, EnqueueMode, MediaPlayerItem, PredefinedGroup } from '../types';
 import HassService from './hass-service';
 import { MediaPlayer } from '../model/media-player';
 import { applyMoveAfterCurrentToModel, planMoveToPositionSteps } from '../sections/queue/queue-move-utils';
@@ -204,7 +204,7 @@ export default class MediaControlService {
     await this.hassService.callMediaService('select_source', { source: source, entity_id: mediaPlayer.id });
   }
 
-  async playMedia(mediaPlayer: MediaPlayer, item: MediaPlayerItem, enqueue?: 'add' | 'next' | 'replace' | 'play') {
+  async playMedia(mediaPlayer: MediaPlayer, item: MediaPlayerItem, enqueue?: EnqueueMode) {
     const mediaContentId = enqueue ? this.transformMediaContentId(item.media_content_id ?? '') : (item.media_content_id ?? '');
 
     if (this.config.entityPlatform === 'music_assistant') {

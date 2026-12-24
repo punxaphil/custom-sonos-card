@@ -225,7 +225,7 @@ export class SearchResults extends LitElement {
       },
     };
     if (enqueue === 'next' || enqueue === 'replace_next' || enqueue === 'add') {
-      await executeBatchQueue(this.store, items, enqueue === 'add' ? 'add' : 'next', callbacks);
+      await executeBatchQueue(this.store, items, enqueue, callbacks);
     } else {
       const firstIndex = Array.from(this.selectedIndices).sort((a, b) => a - b)[0];
       await executeBatchPlay(this.store, this.musicAssistantService, items, this.results[firstIndex], enqueue, radioMode, callbacks);
