@@ -146,7 +146,7 @@ describe('Music Assistant podcasts', () => {
     expect(callWS).toHaveBeenCalledTimes(2);
   });
 
-  it('fetches playlist tracks past the 500 mass_queue cap via send_command offset pages', async () => {
+  it.each(['response', 'result'])('fetches playlist tracks past the 500 mass_queue cap via send_command offset pages (%s)', async (key) => {
     const firstPage = Array.from({ length: 500 }, (_, index) => ({
       media_title: `Song ${index + 1}`,
       media_artist: 'Artist',
@@ -162,7 +162,7 @@ describe('Music Assistant podcasts', () => {
       album: { name: 'Album', metadata: { images: [{ path: 'https://example.com/a.jpg', remotely_accessible: true }] } },
       metadata: { images: [] },
     }));
-    callWS.mockImplementation(async (request) => (request.service === 'send_command' ? { response: { response: rest } } : { response: { tracks: firstPage } }));
+    callWS.mockImplementation(async (request) => (request.service === 'send_command' ? { response: { [key]: rest } } : { response: { tracks: firstPage } }));
 
     const result = await service.getCollectionItems('spotify--x://playlist/abc', 'playlist', 'queue-entry');
 

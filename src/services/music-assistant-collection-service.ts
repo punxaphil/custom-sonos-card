@@ -121,7 +121,7 @@ async function fetchCollectionPage(
   configEntryId: string,
   offset: number,
 ): Promise<SearchResultItem[]> {
-  const { response } = await hass.callWS<{ response: { response: RawCollectionTrack[] } }>({
+  const { response } = await hass.callWS<{ response: { response?: RawCollectionTrack[]; result?: RawCollectionTrack[] } }>({
     type: 'call_service',
     domain: 'mass_queue',
     service: 'send_command',
@@ -137,10 +137,12 @@ async function fetchCollectionPage(
     },
     return_response: true,
   });
-  if (!Array.isArray(response.response)) {
+  // Older mass_queue versions return {response: ...}, newer {result: ...}.
+  const tracks = response.response ?? response.result;
+  if (!Array.isArray(tracks)) {
     throw new Error(`Invalid ${command} response`);
   }
-  return response.response.map(transformRawCollectionTrack);
+  return tracks.map(transformRawCollectionTrack);
 }
 
 function transformRawCollectionTrack(track: RawCollectionTrack): SearchResultItem {
