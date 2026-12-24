@@ -296,14 +296,11 @@ async function deleteBatch(ctrl: QueueController, remaining: number[]): Promise<
   const total = remaining.length;
   let deleted = 0;
   let indices = remaining;
+  // Resolve ids up front: indices shift after each batch, but ctrl.queueItems may still hold the old order.
+  let queueItemIds = remaining.map((index) => ctrl.queueItems[index]?.queueItemId);
   while (indices.length > 0 && !ctrl.cancelOperation) {
     const batch = getParallelBatch(indices);
-    const results = await Promise.allSettled(
-      batch.map((index) => {
-        const queueItemId = ctrl.queueItems[index]?.queueItemId;
-        return ctrl.store.hassService.removeFromQueue(ctrl.activePlayer, index, queueItemId);
-      }),
-    );
+    const results = await Promise.allSettled(batch.map((index, i) => ctrl.store.hassService.removeFromQueue(ctrl.activePlayer, index, queueItemIds[i])));
     const succeededIndices = batch.filter((_, i) => results[i].status === 'fulfilled');
     deleted += succeededIndices.length;
     ctrl.operationProgress = { current: deleted, total, label: 'Deleting' };
@@ -312,5 +309,6 @@ async function deleteBatch(ctrl: QueueController, remaining: number[]): Promise<
       break;
     }
     indices = recalculateIndicesAfterDeletion(indices, succeededIndices);
+    queueItemIds = queueItemIds.filter((_, i) => results[i]?.status !== 'fulfilled');
   }
 }
