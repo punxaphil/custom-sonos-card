@@ -71,6 +71,10 @@ describe('recalculateIndicesAfterDeletion', () => {
 });
 
 describe('deleteSelected (Sonos, by position)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   // Simulate the server queue: removal splices by position, so later
   // positions shift exactly as they do on the player.
   function createSonosQueue(failAtTitle?: string) {
@@ -138,5 +142,33 @@ describe('deleteSelected (Sonos, by position)', () => {
       async () => undefined,
     );
     expect(removeFromQueue).toHaveBeenCalledTimes(5);
+  });
+
+  it('stops after the in-flight removal when cancelled', async () => {
+    const queue = Array.from({ length: 10 }, (_, i) => `Track ${i}`);
+    let releaseFirst!: () => void;
+    const firstRemoval = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const removeFromQueue = vi.fn(async (_player: unknown, index: number) => {
+      await firstRemoval;
+      queue.splice(index, 1);
+    });
+    const store = { hassService: { removeFromQueue, clearQueue: vi.fn() } } as unknown as Store;
+    const player = { id: 'media_player.test' } as unknown as MediaPlayer;
+    const items = queue.map((title) => ({ title }));
+    const setProgress = vi.fn();
+    const onDone = vi.fn(async () => undefined);
+    let cancelled = false;
+    const done = deleteSelectedSonos(store, player, items as never, new Set([2, 5, 8]), setProgress, () => cancelled, onDone);
+    // First removal (highest index) is in flight; cancel, then let it land.
+    expect(removeFromQueue).toHaveBeenCalledTimes(1);
+    cancelled = true;
+    releaseFirst();
+    await done;
+    expect(removeFromQueue).toHaveBeenCalledTimes(1);
+    expect(queue).toEqual(Array.from({ length: 10 }, (_, i) => `Track ${i}`).filter((i) => i !== 'Track 8'));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(setProgress).toHaveBeenLastCalledWith(null);
   });
 });
