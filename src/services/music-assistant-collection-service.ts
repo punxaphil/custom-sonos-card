@@ -145,7 +145,7 @@ async function fetchCollectionPage(
     // Home Assistant rejects a non-dictionary service response, so the
     // empty page arrives as this specific error instead of a response.
     // That means the collection is complete, not truncated.
-    if ((e as { message?: string })?.message?.includes("Service response data expected a dictionary, was <class 'NoneType'>")) {
+    if (isEmptyPageError(e)) {
       return [];
     }
     throw e;
@@ -159,6 +159,25 @@ async function fetchCollectionPage(
     throw new Error(`Invalid ${command} response`);
   }
   return tracks.map(transformRawCollectionTrack);
+}
+
+function isEmptyPageError(e: unknown): boolean {
+  const error = e as {
+    message?: string;
+    translation_key?: string;
+    translation_placeholders?: { response_data_type?: string };
+  };
+  const message = error?.message ?? '';
+  if (!message.includes('NoneType') && !error?.translation_placeholders?.response_data_type?.includes('NoneType')) {
+    return false;
+  }
+  // Current Home Assistant raises the structured (misspelled)
+  // service_reponse_invalid error; older versions used plain text.
+  return (
+    error.translation_key === 'service_reponse_invalid' ||
+    message.includes("Service response data expected a dictionary, was <class 'NoneType'>") ||
+    message.includes('expected a dictionary, but got')
+  );
 }
 
 function transformRawCollectionTrack(track: RawCollectionTrack): SearchResultItem {

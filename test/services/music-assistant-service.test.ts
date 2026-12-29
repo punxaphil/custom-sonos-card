@@ -235,6 +235,29 @@ describe('Music Assistant podcasts', () => {
     expect(result.truncated).toBe(false);
   });
 
+  it('treats the structured NoneType response error past exactly 500 tracks as complete', async () => {
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      media_title: `Song ${index + 1}`,
+      media_content_id: `spotify--x://track/${index + 1}`,
+    }));
+    callWS.mockImplementation(async (request) => {
+      if (request.service !== 'send_command') {
+        return { response: { tracks: firstPage } };
+      }
+      throw {
+        code: 'service_validation_error',
+        message: "Failed to process the returned action response data, expected a dictionary, but got <class 'NoneType'>.",
+        translation_key: 'service_reponse_invalid',
+        translation_placeholders: { response_data_type: "<class 'NoneType'>" },
+      };
+    });
+
+    const result = await service.getCollectionItems('spotify--x://playlist/exact-structured', 'playlist', 'queue-entry');
+
+    expect(result.items).toHaveLength(500);
+    expect(result.truncated).toBe(false);
+  });
+
   it('keeps the first 500 and reports truncation when the server ignores offset', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const firstPage = Array.from({ length: 500 }, (_, index) => ({
