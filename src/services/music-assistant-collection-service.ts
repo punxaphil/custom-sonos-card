@@ -121,25 +121,36 @@ async function fetchCollectionPage(
   configEntryId: string,
   offset: number,
 ): Promise<SearchResultItem[]> {
-  const { response } = await hass.callWS<{ response: { response?: RawCollectionTrack[]; result?: RawCollectionTrack[] } | null }>({
-    type: 'call_service',
-    domain: 'mass_queue',
-    service: 'send_command',
-    service_data: {
-      command,
-      data: {
-        item_id: identity.item_id,
-        provider_instance_id_or_domain: identity.provider,
-        limit: COLLECTION_PAGE_SIZE,
-        offset,
+  let response: { response?: RawCollectionTrack[]; result?: RawCollectionTrack[] } | null;
+  try {
+    ({ response } = await hass.callWS<{ response: typeof response }>({
+      type: 'call_service',
+      domain: 'mass_queue',
+      service: 'send_command',
+      service_data: {
+        command,
+        data: {
+          item_id: identity.item_id,
+          provider_instance_id_or_domain: identity.provider,
+          limit: COLLECTION_PAGE_SIZE,
+          offset,
+        },
+        config_entry_id: configEntryId,
       },
-      config_entry_id: configEntryId,
-    },
-    return_response: true,
-  });
+      return_response: true,
+    }));
+  } catch (e) {
+    // mass_queue 1.0 returns None for an empty page — what a collection
+    // of exactly 500/1000/... tracks produces past its last track — and
+    // Home Assistant rejects a non-dictionary service response, so the
+    // empty page arrives as this specific error instead of a response.
+    // That means the collection is complete, not truncated.
+    if ((e as { message?: string })?.message?.includes("Service response data expected a dictionary, was <class 'NoneType'>")) {
+      return [];
+    }
+    throw e;
+  }
   // Older mass_queue versions return {response: ...}, newer {result: ...}.
-  // mass_queue 1.0 returns no response at all for an empty page, which is
-  // what a collection of exactly 500/1000/... tracks produces: complete.
   if (response == null) {
     return [];
   }
