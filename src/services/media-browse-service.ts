@@ -17,7 +17,7 @@ export default class MediaBrowseService {
   constructor(hass: HomeAssistant, config: CardConfig) {
     this.hass = hass;
     this.config = config;
-    this.musicAssistantService = new MusicAssistantService(hass);
+    this.musicAssistantService = new MusicAssistantService(hass, config.musicAssistantUsername);
   }
 
   private isMusicAssistant(player: MediaPlayer): boolean {

@@ -34,9 +34,95 @@ let collectionCacheEpoch = 0;
 export class MusicAssistantService {
   private readonly hass: HomeAssistant;
   private readonly collectionCache = sharedCollectionCache;
+  // Music Assistant 2.11 stores favorites per user. Without a username,
+  // get_library/search run as the Home Assistant integration's service
+  // account, whose favorites are not the ones managed in the Music
+  // Assistant UI, so the favorites view came up empty. The configured
+  // username wins; otherwise the signed-in Home Assistant user's name is
+  // used, since Music Assistant links users by username.
+  private readonly username?: string;
+  private readonly usernameConfigured: boolean;
+  // Set once the resolved user proves unusable (unknown in Music
+  // Assistant, or no favorites while the service account has some), so
+  // later scoped refreshes keep reading the same account instead of
+  // flipping back to the user's empty set and clearing filled hearts.
+  private usernameDisabled = false;
 
-  constructor(hass: HomeAssistant) {
+  constructor(hass: HomeAssistant, configuredUsername?: string) {
     this.hass = hass;
+    const configured = configuredUsername?.trim();
+    this.usernameConfigured = !!configured;
+    this.username = configured || hass?.user?.name?.trim() || undefined;
+  }
+
+  /**
+   * Whether reads have fallen back to the service account (the resolved
+   * user is unknown in Music Assistant, or has no favorites while the
+   * service account does). Callers that cache favorite state across
+   * service instances must cache this alongside it and restore it into
+   * the next instance, or a scoped refresh in the new instance queries
+   * the user's empty set again and clears the cached hearts.
+   */
+  get usernameFallbackActive(): boolean {
+    return this.usernameDisabled;
+  }
+
+  /** The user reads run as, before any service-account fallback. */
+  get resolvedUsername(): string | undefined {
+    return this.username;
+  }
+
+  restoreUsernameFallback(): void {
+    this.usernameDisabled = true;
+  }
+
+  /**
+   * Call a music_assistant service as the resolved user. If that user
+   * does not exist in Music Assistant the call fails; retry once without
+   * a username so the card degrades to the service account's library
+   * (the pre-2.11 behaviour) instead of showing nothing. Only a
+   * confirmed username-related failure disables the username: a
+   * transient WebSocket or provider error must not permanently switch
+   * a valid (possibly explicitly configured) user to the service
+   * account, so unrelated errors propagate with the account preserved.
+   */
+  private async callMusicAssistantService<T>(service: string, serviceData: Record<string, unknown>, asServiceAccount = false): Promise<T> {
+    const call = (data: Record<string, unknown>) =>
+      this.hass.callWS<T>({
+        type: 'call_service',
+        domain: 'music_assistant',
+        service,
+        service_data: data,
+        return_response: true,
+      });
+    if (!this.username || this.usernameDisabled || asServiceAccount) {
+      return call(serviceData);
+    }
+    try {
+      return await call({ ...serviceData, username: this.username });
+    } catch (e) {
+      if (!this.isUsernameError(e)) {
+        throw e;
+      }
+      console.warn(`Music Assistant ${service} failed for user "${this.username}", retrying without username:`, e);
+      this.usernameDisabled = true;
+      return call(serviceData);
+    }
+  }
+
+  private isUsernameError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
+    return (
+      // Music Assistant's ImpersonatedUser: unknown user, or the
+      // integration account may not impersonate.
+      /user with user id or name .* is not available/i.test(message) ||
+      /impersonate/i.test(message) ||
+      /\b(user|username)\b[^.]*\b(not found|unknown|invalid|does not exist)\b/i.test(message) ||
+      /\b(unknown|invalid|no such) (user|username)\b/i.test(message) ||
+      // Older Home Assistant without the username parameter rejects it
+      // in service validation; that will never start working.
+      /extra keys not allowed[^.]*\busername\b/i.test(message)
+    );
   }
 
   /**
@@ -76,22 +162,37 @@ export class MusicAssistantService {
     configEntryId: string,
     mediaTypes: MusicAssistantFavoritesMediaType[] = ['track', 'album', 'artist', 'playlist', 'radio', 'podcast'],
   ): Promise<MediaPlayerItem[]> {
+    const favorites = await this.fetchFavorites(configEntryId, mediaTypes, false);
+    if (favorites.length || !this.username || this.usernameConfigured || this.usernameDisabled) {
+      return favorites;
+    }
+    // The signed-in Home Assistant user may have no Music Assistant
+    // account (or no favorites of their own) while the service account
+    // does; an empty result for an auto-detected username falls back to
+    // the service account instead of showing an empty favorites view.
+    const serviceAccountFavorites = await this.fetchFavorites(configEntryId, mediaTypes, true);
+    if (serviceAccountFavorites.length) {
+      this.usernameDisabled = true;
+    }
+    return serviceAccountFavorites;
+  }
+
+  private async fetchFavorites(configEntryId: string, mediaTypes: MusicAssistantFavoritesMediaType[], asServiceAccount: boolean): Promise<MediaPlayerItem[]> {
     const allFavorites: MediaPlayerItem[] = [];
 
     for (const mediaType of mediaTypes) {
       try {
-        const response = await this.hass.callWS<{ response: { items: MusicAssistantSearchResult[] } }>({
-          type: 'call_service',
-          domain: 'music_assistant',
-          service: 'get_library',
-          service_data: {
-            config_entry_id: configEntryId,
-            favorite: true,
-            media_type: mediaType,
-            limit: 0,
-          },
-          return_response: true,
-        });
+        const serviceData = {
+          config_entry_id: configEntryId,
+          favorite: true,
+          media_type: mediaType,
+          limit: 0,
+        };
+        const response = await this.callMusicAssistantService<{ response: { items: MusicAssistantSearchResult[] } }>(
+          'get_library',
+          serviceData,
+          asServiceAccount,
+        );
 
         const items = response.response?.items ?? [];
         allFavorites.push(...items.map((item) => this.transformFavoriteItem(item, mediaType)));
@@ -114,21 +215,37 @@ export class MusicAssistantService {
     configEntryId: string,
     mediaTypes: MusicAssistantFavoritesMediaType[] = ['track', 'album', 'artist', 'playlist', 'radio', 'podcast'],
   ): Promise<Set<string>> {
+    const uris = await this.fetchFavoriteUris(configEntryId, mediaTypes, false);
+    if (uris.size || !this.username || this.usernameConfigured || this.usernameDisabled || mediaTypes.length < 6) {
+      return uris;
+    }
+    // Same empty-result fallback as getFavorites, but only for a full
+    // fetch: a single media type legitimately having no favorites must
+    // not trigger a second round of calls on every heart refresh. Once
+    // the fallback proves the service account is the one with favorites,
+    // usernameDisabled keeps scoped refreshes on that account too.
+    const serviceAccountUris = await this.fetchFavoriteUris(configEntryId, mediaTypes, true);
+    if (serviceAccountUris.size) {
+      this.usernameDisabled = true;
+    }
+    return serviceAccountUris;
+  }
+
+  private async fetchFavoriteUris(configEntryId: string, mediaTypes: MusicAssistantFavoritesMediaType[], asServiceAccount: boolean): Promise<Set<string>> {
     const perType = await Promise.all(
       mediaTypes.map(async (mediaType) => {
         try {
-          const response = await this.hass.callWS<{ response: { items: MusicAssistantSearchResult[] } }>({
-            type: 'call_service',
-            domain: 'music_assistant',
-            service: 'get_library',
-            service_data: {
-              config_entry_id: configEntryId,
-              favorite: true,
-              media_type: mediaType,
-              limit: 0,
-            },
-            return_response: true,
-          });
+          const serviceData = {
+            config_entry_id: configEntryId,
+            favorite: true,
+            media_type: mediaType,
+            limit: 0,
+          };
+          const response = await this.callMusicAssistantService<{ response: { items: MusicAssistantSearchResult[] } }>(
+            'get_library',
+            serviceData,
+            asServiceAccount,
+          );
           return (response.response?.items ?? []).map((item) => item.uri).filter(Boolean);
         } catch (e) {
           console.warn(`Failed to get ${mediaType} favorites from Music Assistant:`, e);
@@ -186,17 +303,11 @@ export class MusicAssistantService {
    */
   async search(configEntryId: string, name: string, mediaType: SearchMediaType, limit: number = 50): Promise<SearchResultItem[]> {
     try {
-      const response = await this.hass.callWS<{ response: MusicAssistantSearchResponse }>({
-        type: 'call_service',
-        domain: 'music_assistant',
-        service: 'search',
-        service_data: {
-          config_entry_id: configEntryId,
-          name,
-          media_type: [mediaType],
-          limit,
-        },
-        return_response: true,
+      const response = await this.callMusicAssistantService<{ response: MusicAssistantSearchResponse }>('search', {
+        config_entry_id: configEntryId,
+        name,
+        media_type: [mediaType],
+        limit,
       });
 
       return this.transformResults(response.response, mediaType);

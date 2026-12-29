@@ -187,6 +187,12 @@ export const ENTITIES_SCHEMA = [
     selector: { text: {} },
   },
   {
+    name: 'musicAssistantUsername',
+    label: 'Music Assistant username',
+    help: 'Music Assistant user whose favorites and library the card shows. Defaults to the signed-in Home Assistant user name.',
+    selector: { text: {} },
+  },
+  {
     name: 'entityName',
     label: 'Entity name',
     selector: { entity_name: {} },

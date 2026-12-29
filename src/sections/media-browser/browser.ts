@@ -34,7 +34,21 @@ const ROOT_NAV: NavigateId = { media_content_id: undefined, media_content_type: 
 // switch, which destroys and recreates this component. Without the cache
 // every mount fired two config_entries/get calls plus six get_library
 // calls competing with the browse the user is waiting for (#923).
-const musicAssistantCache = new WeakMap<object, { massConfigEntryId: string; massQueueConfigEntryId: string; favoriteUris: Set<string>; fetchedAt: number }>();
+// usernameFallbackActive travels with the cached uris: they may be the
+// service account's hearts (auto-detected user had none), and the fresh
+// service created on reopen must keep reading that account or its next
+// scoped refresh queries the user's empty set and clears the hearts.
+const musicAssistantCache = new WeakMap<
+  object,
+  {
+    massConfigEntryId: string;
+    massQueueConfigEntryId: string;
+    favoriteUris: Set<string>;
+    fetchedAt: number;
+    username?: string;
+    usernameFallbackActive: boolean;
+  }
+>();
 const FAVORITE_URIS_TTL_MS = 60_000;
 const START_PATH_KEY = 'sonos-card-media-browser-start';
 
@@ -56,6 +70,7 @@ export class MediaBrowserBrowser extends LitElement {
   private massConfigEntryId = '';
   private massQueueConfigEntryId = '';
   private favoritesRequestId = 0;
+  private musicAssistantUsername?: string;
   private favoriteMutationSeq = 0;
   private favoriteMutations = new Map<string, { seq: number; favorite: boolean }>();
   @query('sonos-ha-media-player-browse') private mediaBrowser?: HaMediaPlayerBrowse;
@@ -78,14 +93,38 @@ export class MediaBrowserBrowser extends LitElement {
     }
   }
 
+  protected willUpdate(changedProperties: Map<string, unknown>) {
+    if (changedProperties.has('store') && this.musicAssistantService && this.store.config.musicAssistantUsername !== this.musicAssistantUsername) {
+      // The configured Music Assistant user changed while mounted:
+      // drop the old account's cached hearts and rediscover as the
+      // new user instead of keeping the previous account's favorites.
+      this.favoritesRequestId++;
+      this.favoriteUris = new Set();
+      musicAssistantCache.delete(this.store.config);
+      if (this.isMusicAssistant) {
+        void this.discoverMusicAssistant();
+      }
+    }
+  }
+
   private get isMusicAssistant(): boolean {
     return this.store.config.entityPlatform === 'music_assistant';
   }
 
   private async discoverMusicAssistant() {
-    this.musicAssistantService = new MusicAssistantService(this.store.hass);
-    const cached = musicAssistantCache.get(this.store.config);
+    this.musicAssistantUsername = this.store.config.musicAssistantUsername;
+    this.musicAssistantService = new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
+    let cached = musicAssistantCache.get(this.store.config);
+    if (cached && cached.username !== this.musicAssistantService.resolvedUsername) {
+      // The cached hearts belong to another account (configured user
+      // changed, or a different Home Assistant user signed in).
+      musicAssistantCache.delete(this.store.config);
+      cached = undefined;
+    }
     if (cached) {
+      if (cached.usernameFallbackActive) {
+        this.musicAssistantService.restoreUsernameFallback();
+      }
       this.massConfigEntryId = cached.massConfigEntryId;
       this.massQueueConfigEntryId = cached.massQueueConfigEntryId;
       this.favoriteUris = cached.favoriteUris;
@@ -153,6 +192,8 @@ export class MediaBrowserBrowser extends LitElement {
       massQueueConfigEntryId: this.massQueueConfigEntryId,
       favoriteUris: next,
       fetchedAt: Date.now(),
+      username: this.musicAssistantService.resolvedUsername,
+      usernameFallbackActive: this.musicAssistantService.usernameFallbackActive,
     });
   }
 
@@ -396,7 +437,7 @@ export class MediaBrowserBrowser extends LitElement {
     if (!item?.media_content_id) {
       return;
     }
-    this.musicAssistantService ??= new MusicAssistantService(this.store.hass);
+    this.musicAssistantService ??= new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
     try {
       await this.musicAssistantService.playMedia(this.store.activePlayer, item.media_content_id, event.detail.enqueue, event.detail.radioMode);
       this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item));

@@ -13,7 +13,8 @@ export class Favorites extends LitElement {
   @property({ attribute: false }) store!: Store;
   @property({ type: String }) layout: LayoutType = 'auto';
   @state() private cachedFavorites: MediaPlayerItem[] | null = null;
-  private cachedFavoritesPlayerId: string | null = null;
+  private cachedFavoritesKey: string | null = null;
+  private favoritesLoadId = 0;
 
   connectedCallback() {
     super.connectedCallback();
@@ -21,21 +22,32 @@ export class Favorites extends LitElement {
   }
 
   willUpdate(changedProperties: Map<string, unknown>) {
-    if (changedProperties.has('store')) {
-      const playerId = this.store?.activePlayer?.id;
-      if (playerId && playerId !== this.cachedFavoritesPlayerId) {
-        void this.loadFavorites();
-      }
+    if (changedProperties.has('store') && this.favoritesKey() && this.favoritesKey() !== this.cachedFavoritesKey) {
+      void this.loadFavorites();
     }
   }
 
-  private async loadFavorites() {
+  // Favorites are per Music Assistant user, so the configured username
+  // is part of the cache identity: changing it while mounted must
+  // reload instead of leaving the previous user's favorites visible.
+  private favoritesKey(): string | null {
     const playerId = this.store?.activePlayer?.id;
-    if (!playerId) {
+    return playerId ? `${playerId}|${this.store.config.musicAssistantUsername ?? this.store.hass?.user?.name ?? ''}` : null;
+  }
+
+  private async loadFavorites() {
+    const key = this.favoritesKey();
+    if (!key) {
       return;
     }
-    this.cachedFavoritesPlayerId = playerId;
-    this.cachedFavorites = await this.getFavorites();
+    this.cachedFavoritesKey = key;
+    const loadId = ++this.favoritesLoadId;
+    const favorites = await this.getFavorites();
+    // A newer load (player or username changed while this one was in
+    // flight) wins; the older result must not overwrite it.
+    if (loadId === this.favoritesLoadId) {
+      this.cachedFavorites = favorites;
+    }
   }
 
   private async getFavorites() {
