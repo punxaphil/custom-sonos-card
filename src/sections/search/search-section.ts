@@ -75,7 +75,7 @@ export class Search extends LitElement {
       }
     }
     if (changedProperties.has('store') && !this.searchService) {
-      this.musicAssistantService = new MusicAssistantService(this.store.hass);
+      this.musicAssistantService = new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
       this.searchService = new SearchService(this);
       this.lastWhitelistKey = JSON.stringify(this.searchConfig.showOnlyMediaTypes ?? null);
       this.discoverConfigEntry();

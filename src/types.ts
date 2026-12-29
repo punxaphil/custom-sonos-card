@@ -257,6 +257,7 @@ export interface CardConfig extends LovelaceCardConfig {
   entityNameRegexToReplace?: string;
   entityNameReplacement?: string;
   entityPlatform?: string;
+  musicAssistantUsername?: string;
   excludeItemsInEntitiesList?: boolean;
   fontFamily?: string;
   footerHeight?: number;

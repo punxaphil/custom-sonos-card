@@ -180,6 +180,7 @@ volumeSliderHeight: 1.2 # default is built-in slider height. Unit is 'rem'. Glob
 entitiesToIgnoreVolumeLevelFor: # default is empty. Use this if you want to ignore volume level for certain players in the player section. Useful if you have a main device with fixed volume.
   - media_player.my_sonos_port_device
 entityPlatform: music_assistant # default is empty.
+musicAssistantUsername: Admin # default is the signed-in Home Assistant user name. Music Assistant 2.11 stores favorites per user, so the card reads favorites and search results as this Music Assistant user. Set it when your Music Assistant username differs from your Home Assistant user name, or when several people share one dashboard and should see one person's favorites. If the user does not exist in Music Assistant, the card falls back to the integration's service account.
 predefinedGroups: # defaults to empty. More advanced features in separate section further down.
   - name: Inside
     volume: 15 # If you want to set the volume of all speakers when grouping

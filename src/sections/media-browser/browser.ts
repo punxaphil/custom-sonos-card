@@ -83,7 +83,7 @@ export class MediaBrowserBrowser extends LitElement {
   }
 
   private async discoverMusicAssistant() {
-    this.musicAssistantService = new MusicAssistantService(this.store.hass);
+    this.musicAssistantService = new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
     const cached = musicAssistantCache.get(this.store.config);
     if (cached) {
       this.massConfigEntryId = cached.massConfigEntryId;
@@ -396,7 +396,7 @@ export class MediaBrowserBrowser extends LitElement {
     if (!item?.media_content_id) {
       return;
     }
-    this.musicAssistantService ??= new MusicAssistantService(this.store.hass);
+    this.musicAssistantService ??= new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
     try {
       await this.musicAssistantService.playMedia(this.store.activePlayer, item.media_content_id, event.detail.enqueue, event.detail.radioMode);
       this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item));

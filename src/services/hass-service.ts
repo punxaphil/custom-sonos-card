@@ -12,11 +12,11 @@ export default class HassService {
   private readonly card: Element;
   public readonly musicAssistantService: MusicAssistantService;
 
-  constructor(hass: HomeAssistant, section: Section, card: Element) {
+  constructor(hass: HomeAssistant, section: Section, card: Element, musicAssistantUsername?: string) {
     this.hass = hass;
     this.currentSection = section;
     this.card = card;
-    this.musicAssistantService = new MusicAssistantService(hass);
+    this.musicAssistantService = new MusicAssistantService(hass, musicAssistantUsername);
   }
 
   async callWithLoader<T>(action: () => Promise<T>): Promise<T> {

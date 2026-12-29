@@ -37,7 +37,7 @@ export default class Store {
     this.allGroups = this.createPlayerGroups(mediaPlayerHassEntities);
     this.allMediaPlayers = getAllMediaPlayers(this.allGroups, this.config);
     this.activePlayer = this.determineActivePlayer(activePlayerId);
-    this.hassService = new HassService(this.hass, currentSection, card);
+    this.hassService = new HassService(this.hass, currentSection, card, config.musicAssistantUsername);
     this.mediaControlService = new MediaControlService(this.hassService, config);
     this.mediaBrowseService = new MediaBrowseService(this.hass, config);
     this.predefinedGroups = this.createPredefinedGroups();
