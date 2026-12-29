@@ -121,23 +121,28 @@ export async function deleteSelected(
     }
     return;
   }
-  const indices = [...selectedIndices].sort((a, b) => a - b);
+  // Sonos items have no queue item id, so removal is by position and
+  // every removal shifts the positions after it. Delete sequentially
+  // from the highest index down: positions below the one just removed
+  // never move, so each remaining index still points at its item even
+  // when an earlier removal fails. Parallel removal by position can
+  // delete the wrong items once the first removal lands.
+  const indices = [...selectedIndices].sort((a, b) => b - a);
   const total = indices.length;
   setProgress({ current: 0, total, label: 'Deleting' });
   try {
     let deleted = 0;
-    let remaining = [...indices];
-    while (remaining.length > 0 && !shouldCancel()) {
-      const batch = getParallelBatch(remaining);
-      const results = await Promise.allSettled(batch.map((index) => store.hassService.removeFromQueue(activePlayer, index)));
-      const succeededIndices = batch.filter((_, i) => results[i].status === 'fulfilled');
-      deleted += succeededIndices.length;
-      setProgress({ current: deleted, total, label: 'Deleting' });
-      if (succeededIndices.length === 0) {
-        console.error('All deletions in batch failed, aborting');
+    for (const index of indices) {
+      if (shouldCancel()) {
         break;
       }
-      remaining = recalculateIndices(remaining, succeededIndices);
+      try {
+        await store.hassService.removeFromQueue(activePlayer, index);
+        deleted++;
+        setProgress({ current: deleted, total, label: 'Deleting' });
+      } catch (e) {
+        console.error(`Failed to delete queue item at index ${index}`, e);
+      }
     }
   } finally {
     try {
@@ -146,25 +151,4 @@ export async function deleteSelected(
       setProgress(null);
     }
   }
-}
-
-function getParallelBatch(sortedIndices: number[]): number[] {
-  const MAX_PARALLEL = 50;
-  const chunk: number[] = [sortedIndices[0]];
-  for (let i = 1; i < sortedIndices.length; i++) {
-    if (sortedIndices[i] === sortedIndices[i - 1] + 1) {
-      chunk.push(sortedIndices[i]);
-    } else {
-      break;
-    }
-  }
-  const halfSize = Math.min(MAX_PARALLEL, Math.max(1, Math.floor(chunk.length / 2)));
-  return chunk.slice(0, halfSize);
-}
-
-function recalculateIndices(remaining: number[], deleted: number[]): number[] {
-  const deletedSet = new Set(deleted);
-  const maxDeleted = Math.max(...deleted);
-  const deleteCount = deleted.length;
-  return remaining.filter((i) => !deletedSet.has(i)).map((i) => (i > maxDeleted ? i - deleteCount : i));
 }
