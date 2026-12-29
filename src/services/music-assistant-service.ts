@@ -56,10 +56,35 @@ export class MusicAssistantService {
   }
 
   /**
+   * Whether reads have fallen back to the service account (the resolved
+   * user is unknown in Music Assistant, or has no favorites while the
+   * service account does). Callers that cache favorite state across
+   * service instances must cache this alongside it and restore it into
+   * the next instance, or a scoped refresh in the new instance queries
+   * the user's empty set again and clears the cached hearts.
+   */
+  get usernameFallbackActive(): boolean {
+    return this.usernameDisabled;
+  }
+
+  /** The user reads run as, before any service-account fallback. */
+  get resolvedUsername(): string | undefined {
+    return this.username;
+  }
+
+  restoreUsernameFallback(): void {
+    this.usernameDisabled = true;
+  }
+
+  /**
    * Call a music_assistant service as the resolved user. If that user
    * does not exist in Music Assistant the call fails; retry once without
    * a username so the card degrades to the service account's library
-   * (the pre-2.11 behaviour) instead of showing nothing.
+   * (the pre-2.11 behaviour) instead of showing nothing. Only a
+   * confirmed username-related failure disables the username: a
+   * transient WebSocket or provider error must not permanently switch
+   * a valid (possibly explicitly configured) user to the service
+   * account, so unrelated errors propagate with the account preserved.
    */
   private async callMusicAssistantService<T>(service: string, serviceData: Record<string, unknown>, asServiceAccount = false): Promise<T> {
     const call = (data: Record<string, unknown>) =>
@@ -76,10 +101,28 @@ export class MusicAssistantService {
     try {
       return await call({ ...serviceData, username: this.username });
     } catch (e) {
+      if (!this.isUsernameError(e)) {
+        throw e;
+      }
       console.warn(`Music Assistant ${service} failed for user "${this.username}", retrying without username:`, e);
       this.usernameDisabled = true;
       return call(serviceData);
     }
+  }
+
+  private isUsernameError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
+    return (
+      // Music Assistant's ImpersonatedUser: unknown user, or the
+      // integration account may not impersonate.
+      /user with user id or name .* is not available/i.test(message) ||
+      /impersonate/i.test(message) ||
+      /\b(user|username)\b[^.]*\b(not found|unknown|invalid|does not exist)\b/i.test(message) ||
+      /\b(unknown|invalid|no such) (user|username)\b/i.test(message) ||
+      // Older Home Assistant without the username parameter rejects it
+      // in service validation; that will never start working.
+      /extra keys not allowed[^.]*\busername\b/i.test(message)
+    );
   }
 
   /**

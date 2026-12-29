@@ -55,6 +55,64 @@ it('opens expandable favorites in the browser when expandOnTap is true', async (
   expect(playMedia).not.toHaveBeenCalled();
 });
 
+it('reloads favorites when the Music Assistant username changes while mounted', async () => {
+  const getFavorites = vi
+    .fn()
+    .mockResolvedValueOnce([{ title: 'Alice Radio', media_content_id: 'a1', media_content_type: 'music', can_play: true }])
+    .mockResolvedValueOnce([{ title: 'Bob Radio', media_content_id: 'b1', media_content_type: 'music', can_play: true }]);
+  const el = document.createElement('sonos-favorites') as LitElement & { store: unknown };
+  const makeStore = (musicAssistantUsername: string) => ({
+    config: { musicAssistantUsername },
+    hass: { user: { name: 'johan' } },
+    activePlayer: { id: 'media_player.kok' },
+    mediaBrowseService: { getFavorites },
+    mediaControlService: { playMedia: vi.fn(async () => undefined), setSource: vi.fn(async () => undefined) },
+  });
+  el.store = makeStore('Alice');
+  document.body.append(el);
+  await el.updateComplete;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(getFavorites).toHaveBeenCalledTimes(1);
+
+  el.store = makeStore('Bob');
+  await el.updateComplete;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await el.updateComplete;
+  expect(getFavorites).toHaveBeenCalledTimes(2);
+  const icons = el.shadowRoot!.querySelector('sonos-favorites-icons') as LitElement & { items: { title: string }[] };
+  expect(icons.items.map((item) => item.title)).toEqual(['Bob Radio']);
+});
+
+it('does not let an older in-flight favorites load overwrite a newer one', async () => {
+  let resolveAlice!: (items: unknown[]) => void;
+  const getFavorites = vi
+    .fn()
+    .mockImplementationOnce(() => new Promise((resolve) => (resolveAlice = resolve)))
+    .mockResolvedValueOnce([{ title: 'Bob Radio', media_content_id: 'b1', media_content_type: 'music', can_play: true }]);
+  const el = document.createElement('sonos-favorites') as LitElement & { store: unknown };
+  const makeStore = (musicAssistantUsername: string) => ({
+    config: { musicAssistantUsername },
+    hass: { user: { name: 'johan' } },
+    activePlayer: { id: 'media_player.kok' },
+    mediaBrowseService: { getFavorites },
+    mediaControlService: { playMedia: vi.fn(async () => undefined), setSource: vi.fn(async () => undefined) },
+  });
+  el.store = makeStore('Alice');
+  document.body.append(el);
+  await el.updateComplete;
+
+  el.store = makeStore('Bob');
+  await el.updateComplete;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await el.updateComplete;
+
+  resolveAlice([{ title: 'Alice Radio', media_content_id: 'a1', media_content_type: 'music', can_play: true }]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await el.updateComplete;
+  const icons = el.shadowRoot!.querySelector('sonos-favorites-icons') as LitElement & { items: { title: string }[] };
+  expect(icons.items.map((item) => item.title)).toEqual(['Bob Radio']);
+});
+
 it('still plays non-expandable favorites', async () => {
   const { el, playMedia } = await renderFavorites();
   const icons = el.shadowRoot!.querySelector('sonos-favorites-icons') as LitElement;

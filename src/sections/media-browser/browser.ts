@@ -34,7 +34,21 @@ const ROOT_NAV: NavigateId = { media_content_id: undefined, media_content_type: 
 // switch, which destroys and recreates this component. Without the cache
 // every mount fired two config_entries/get calls plus six get_library
 // calls competing with the browse the user is waiting for (#923).
-const musicAssistantCache = new WeakMap<object, { massConfigEntryId: string; massQueueConfigEntryId: string; favoriteUris: Set<string>; fetchedAt: number }>();
+// usernameFallbackActive travels with the cached uris: they may be the
+// service account's hearts (auto-detected user had none), and the fresh
+// service created on reopen must keep reading that account or its next
+// scoped refresh queries the user's empty set and clears the hearts.
+const musicAssistantCache = new WeakMap<
+  object,
+  {
+    massConfigEntryId: string;
+    massQueueConfigEntryId: string;
+    favoriteUris: Set<string>;
+    fetchedAt: number;
+    username?: string;
+    usernameFallbackActive: boolean;
+  }
+>();
 const FAVORITE_URIS_TTL_MS = 60_000;
 const START_PATH_KEY = 'sonos-card-media-browser-start';
 
@@ -100,8 +114,17 @@ export class MediaBrowserBrowser extends LitElement {
   private async discoverMusicAssistant() {
     this.musicAssistantUsername = this.store.config.musicAssistantUsername;
     this.musicAssistantService = new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
-    const cached = musicAssistantCache.get(this.store.config);
+    let cached = musicAssistantCache.get(this.store.config);
+    if (cached && cached.username !== this.musicAssistantService.resolvedUsername) {
+      // The cached hearts belong to another account (configured user
+      // changed, or a different Home Assistant user signed in).
+      musicAssistantCache.delete(this.store.config);
+      cached = undefined;
+    }
     if (cached) {
+      if (cached.usernameFallbackActive) {
+        this.musicAssistantService.restoreUsernameFallback();
+      }
       this.massConfigEntryId = cached.massConfigEntryId;
       this.massQueueConfigEntryId = cached.massQueueConfigEntryId;
       this.favoriteUris = cached.favoriteUris;
@@ -169,6 +192,8 @@ export class MediaBrowserBrowser extends LitElement {
       massQueueConfigEntryId: this.massQueueConfigEntryId,
       favoriteUris: next,
       fetchedAt: Date.now(),
+      username: this.musicAssistantService.resolvedUsername,
+      usernameFallbackActive: this.musicAssistantService.usernameFallbackActive,
     });
   }
 

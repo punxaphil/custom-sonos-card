@@ -62,7 +62,7 @@ describe('Music Assistant username (per-user favorites, #950)', () => {
     const { service, callWS } = makeService('johan');
     callWS.mockImplementation(async (request) => {
       if (request.service_data.username) {
-        throw new Error('user not found');
+        throw new Error('A user with user id or name johan is not available.');
       }
       return { response: { items: request.service_data.media_type === 'radio' ? [RADIO] : [] } };
     });
@@ -118,7 +118,7 @@ describe('Music Assistant username (per-user favorites, #950)', () => {
     const { service, callWS } = makeService('Admin');
     callWS.mockImplementation(async (request) => {
       if (request.service_data.username) {
-        throw new Error('user not found');
+        throw new Error('A user with user id or name Admin is not available.');
       }
       return { response: { radio: [RADIO] } };
     });
@@ -127,5 +127,61 @@ describe('Music Assistant username (per-user favorites, #950)', () => {
 
     expect(results.map((r) => r.uri)).toEqual(['library://radio/5']);
     expect(callWS).toHaveBeenCalledWith(expect.objectContaining({ service: 'search', service_data: expect.objectContaining({ username: 'Admin' }) }));
+  });
+
+  it('keeps a valid username after a transient failure instead of switching accounts', async () => {
+    const { service, callWS } = makeService('johan', 'Admin');
+    let failuresLeft = 1;
+    callWS.mockImplementation(async () => {
+      if (failuresLeft-- > 0) {
+        throw new Error('Connection lost');
+      }
+      return { response: { radio: [RADIO] } };
+    });
+
+    await expect(service.search('mass-entry', 'Hitradio', 'radio')).rejects.toThrow('Connection lost');
+    // No silent retry as the service account for the failed call.
+    expect(callWS).toHaveBeenCalledTimes(1);
+    expect(service.usernameFallbackActive).toBe(false);
+
+    const results = await service.search('mass-entry', 'Hitradio', 'radio');
+    expect(results.map((r) => r.uri)).toEqual(['library://radio/5']);
+    const retryCall = callWS.mock.calls[callWS.mock.calls.length - 1][0];
+    expect(retryCall.service_data.username).toBe('Admin');
+  });
+
+  it('keeps the username when both the user call and a retry would fail transiently', async () => {
+    const { service, callWS } = makeService('Admin');
+    callWS.mockRejectedValue(new Error('WebSocket closed'));
+
+    await expect(service.getFavoriteUris('mass-entry', ['radio'])).resolves.toEqual(new Set());
+    expect(service.usernameFallbackActive).toBe(false);
+    expect(callWS.mock.calls.every(([request]) => request.service_data.username === 'Admin')).toBe(true);
+  });
+
+  it('restores the service-account fallback into a fresh instance for scoped refreshes', async () => {
+    const { service, callWS } = makeService('johan');
+    callWS.mockImplementation(async (request) => ({
+      response: {
+        items: !request.service_data.username && request.service_data.media_type === 'radio' ? [RADIO] : [],
+      },
+    }));
+
+    // First instance resolves the fallback from the empty user result.
+    expect(await service.getFavoriteUris('mass-entry')).toEqual(new Set(['library://radio/5']));
+    expect(service.usernameFallbackActive).toBe(true);
+    expect(service.resolvedUsername).toBe('johan');
+
+    // A fresh instance (browser reopened) with the fallback restored
+    // must not query the user's empty set on a scoped refresh.
+    const { service: reopened, callWS: reopenedCallWS } = makeService('johan');
+    reopened.restoreUsernameFallback();
+    reopenedCallWS.mockImplementation(async (request) => ({
+      response: {
+        items: !request.service_data.username && request.service_data.media_type === 'radio' ? [RADIO] : [],
+      },
+    }));
+    expect(await reopened.getFavoriteUris('mass-entry', ['radio'])).toEqual(new Set(['library://radio/5']));
+    expect(reopenedCallWS.mock.calls.every(([request]) => request.service_data.username === undefined)).toBe(true);
   });
 });
