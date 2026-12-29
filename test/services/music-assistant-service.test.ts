@@ -245,8 +245,8 @@ describe('Music Assistant podcasts', () => {
         return { response: { tracks: firstPage } };
       }
       throw {
-        code: 'service_validation_error',
-        message: "Failed to process the returned action response data, expected a dictionary, but got <class 'NoneType'>.",
+        code: 'home_assistant_error',
+        message: 'Unknown error',
         translation_key: 'service_reponse_invalid',
         translation_placeholders: { response_data_type: "<class 'NoneType'>" },
       };
