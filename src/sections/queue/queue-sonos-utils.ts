@@ -132,6 +132,7 @@ export async function deleteSelected(
   setProgress({ current: 0, total, label: 'Deleting' });
   try {
     let deleted = 0;
+    let consecutiveFailures = 0;
     for (const index of indices) {
       if (shouldCancel()) {
         break;
@@ -139,9 +140,16 @@ export async function deleteSelected(
       try {
         await store.hassService.removeFromQueue(activePlayer, index);
         deleted++;
+        consecutiveFailures = 0;
         setProgress({ current: deleted, total, label: 'Deleting' });
       } catch (e) {
         console.error(`Failed to delete queue item at index ${index}`, e);
+        // An unreachable player fails every request; don't keep the
+        // progress overlay open through one failure per selected item.
+        if (++consecutiveFailures >= 5) {
+          console.error('Too many consecutive deletions failed, aborting');
+          break;
+        }
       }
     }
   } finally {

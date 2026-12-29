@@ -76,7 +76,12 @@ describe('deleteSelected (Sonos, by position)', () => {
   function createSonosQueue(failAtTitle?: string) {
     const queue = Array.from({ length: 10 }, (_, i) => `Track ${i}`);
     const removeFromQueue = async (_player: unknown, index: number) => {
-      if (queue[index] === failAtTitle) {
+      const title = queue[index];
+      // Yield before splicing, longer for higher indices, so removals
+      // launched in parallel would land out of order and delete the
+      // wrong items; only awaiting each one keeps this correct.
+      await new Promise((resolve) => setTimeout(resolve, index * 2));
+      if (title === failAtTitle) {
         throw new Error('failed');
       }
       queue.splice(index, 1);
@@ -113,5 +118,25 @@ describe('deleteSelected (Sonos, by position)', () => {
   it('keeps deleting the right items after a failure', async () => {
     const queue = await runSonosDelete([2, 3, 4, 5], 'Track 3');
     expect(queue).toEqual(['Track 0', 'Track 1', 'Track 3', 'Track 6', 'Track 7', 'Track 8', 'Track 9']);
+  });
+
+  it('aborts after repeated failures instead of trying every item', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const removeFromQueue = vi.fn(async () => {
+      throw new Error('player unreachable');
+    });
+    const store = { hassService: { removeFromQueue, clearQueue: vi.fn() } } as unknown as Store;
+    const player = { id: 'media_player.test' } as unknown as MediaPlayer;
+    const items = Array.from({ length: 20 }, (_, i) => ({ title: `Track ${i}` }));
+    await deleteSelectedSonos(
+      store,
+      player,
+      items as never,
+      new Set(items.map((_, i) => i).slice(0, 15)),
+      vi.fn(),
+      () => false,
+      async () => undefined,
+    );
+    expect(removeFromQueue).toHaveBeenCalledTimes(5);
   });
 });
