@@ -121,28 +121,63 @@ async function fetchCollectionPage(
   configEntryId: string,
   offset: number,
 ): Promise<SearchResultItem[]> {
-  const { response } = await hass.callWS<{ response: { response?: RawCollectionTrack[]; result?: RawCollectionTrack[] } }>({
-    type: 'call_service',
-    domain: 'mass_queue',
-    service: 'send_command',
-    service_data: {
-      command,
-      data: {
-        item_id: identity.item_id,
-        provider_instance_id_or_domain: identity.provider,
-        limit: COLLECTION_PAGE_SIZE,
-        offset,
+  let response: { response?: RawCollectionTrack[]; result?: RawCollectionTrack[] } | null;
+  try {
+    ({ response } = await hass.callWS<{ response: typeof response }>({
+      type: 'call_service',
+      domain: 'mass_queue',
+      service: 'send_command',
+      service_data: {
+        command,
+        data: {
+          item_id: identity.item_id,
+          provider_instance_id_or_domain: identity.provider,
+          limit: COLLECTION_PAGE_SIZE,
+          offset,
+        },
+        config_entry_id: configEntryId,
       },
-      config_entry_id: configEntryId,
-    },
-    return_response: true,
-  });
+      return_response: true,
+    }));
+  } catch (e) {
+    // mass_queue 1.0 returns None for an empty page — what a collection
+    // of exactly 500/1000/... tracks produces past its last track — and
+    // Home Assistant rejects a non-dictionary service response, so the
+    // empty page arrives as this specific error instead of a response.
+    // That means the collection is complete, not truncated.
+    if (isEmptyPageError(e)) {
+      return [];
+    }
+    throw e;
+  }
   // Older mass_queue versions return {response: ...}, newer {result: ...}.
+  if (response == null) {
+    return [];
+  }
   const tracks = response.response ?? response.result;
   if (!Array.isArray(tracks)) {
     throw new Error(`Invalid ${command} response`);
   }
   return tracks.map(transformRawCollectionTrack);
+}
+
+function isEmptyPageError(e: unknown): boolean {
+  const error = e as {
+    message?: string;
+    translation_key?: string;
+    translation_placeholders?: { response_data_type?: string };
+  };
+  const message = error?.message ?? '';
+  if (!message.includes('NoneType') && !error?.translation_placeholders?.response_data_type?.includes('NoneType')) {
+    return false;
+  }
+  // Current Home Assistant raises the structured (misspelled)
+  // service_reponse_invalid error; older versions used plain text.
+  return (
+    error.translation_key === 'service_reponse_invalid' ||
+    message.includes("Service response data expected a dictionary, was <class 'NoneType'>") ||
+    message.includes('expected a dictionary, but got')
+  );
 }
 
 function transformRawCollectionTrack(track: RawCollectionTrack): SearchResultItem {

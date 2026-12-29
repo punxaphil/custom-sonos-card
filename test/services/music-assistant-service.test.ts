@@ -191,6 +191,73 @@ describe('Music Assistant podcasts', () => {
     });
   });
 
+  it.each([
+    ['playlist', null],
+    ['album', { result: [] }],
+    ['playlist', { response: [] }],
+  ] as const)('treats an empty page past exactly 500 tracks as complete (%s, %j)', async (mediaType, page) => {
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      media_title: `Song ${index + 1}`,
+      media_content_id: `spotify--x://track/${index + 1}`,
+    }));
+    callWS.mockImplementation(async (request) => (request.service === 'send_command' ? { response: page } : { response: { tracks: firstPage } }));
+
+    const result = await service.getCollectionItems(`spotify--x://${mediaType}/exact`, mediaType, 'queue-entry');
+
+    expect(result.items).toHaveLength(500);
+    expect(result.truncated).toBe(false);
+  });
+
+  it('treats the NoneType response error past exactly 1000 tracks as complete', async () => {
+    // mass_queue 1.0 returns None for the empty page at offset 1000 and
+    // Home Assistant rejects it, so it arrives as this WebSocket error.
+    const page = (start: number) =>
+      Array.from({ length: 500 }, (_, index) => ({
+        media_title: `Song ${start + index}`,
+        media_content_id: `spotify--x://track/${start + index}`,
+        name: `Song ${start + index}`,
+        uri: `spotify--x://track/${start + index}`,
+      }));
+    callWS.mockImplementation(async (request) => {
+      if (request.service !== 'send_command') {
+        return { response: { tracks: page(1) } };
+      }
+      if (request.service_data.data.offset === 500) {
+        return { response: { result: page(501) } };
+      }
+      throw new Error("Service response data expected a dictionary, was <class 'NoneType'>");
+    });
+
+    const result = await service.getCollectionItems('spotify--x://playlist/exact1000', 'playlist', 'queue-entry');
+
+    expect(result.items).toHaveLength(1000);
+    expect(result.items[999].uri).toBe('spotify--x://track/1000');
+    expect(result.truncated).toBe(false);
+  });
+
+  it('treats the structured NoneType response error past exactly 500 tracks as complete', async () => {
+    const firstPage = Array.from({ length: 500 }, (_, index) => ({
+      media_title: `Song ${index + 1}`,
+      media_content_id: `spotify--x://track/${index + 1}`,
+    }));
+    callWS.mockImplementation(async (request) => {
+      if (request.service !== 'send_command') {
+        return { response: { tracks: firstPage } };
+      }
+      throw {
+        code: 'home_assistant_error',
+        message: 'Unknown error',
+        translation_key: 'service_reponse_invalid',
+        translation_placeholders: { response_data_type: "<class 'NoneType'>" },
+      };
+    });
+
+    const result = await service.getCollectionItems('spotify--x://playlist/exact-structured', 'playlist', 'queue-entry');
+
+    expect(result.items).toHaveLength(500);
+    expect(result.truncated).toBe(false);
+  });
+
   it('keeps the first 500 and reports truncation when the server ignores offset', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const firstPage = Array.from({ length: 500 }, (_, index) => ({
