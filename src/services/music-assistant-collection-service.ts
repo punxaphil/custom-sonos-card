@@ -121,7 +121,7 @@ async function fetchCollectionPage(
   configEntryId: string,
   offset: number,
 ): Promise<SearchResultItem[]> {
-  const { response } = await hass.callWS<{ response: { response?: RawCollectionTrack[]; result?: RawCollectionTrack[] } }>({
+  const { response } = await hass.callWS<{ response: { response?: RawCollectionTrack[]; result?: RawCollectionTrack[] } | null }>({
     type: 'call_service',
     domain: 'mass_queue',
     service: 'send_command',
@@ -138,6 +138,11 @@ async function fetchCollectionPage(
     return_response: true,
   });
   // Older mass_queue versions return {response: ...}, newer {result: ...}.
+  // mass_queue 1.0 returns no response at all for an empty page, which is
+  // what a collection of exactly 500/1000/... tracks produces: complete.
+  if (response == null) {
+    return [];
+  }
   const tracks = response.response ?? response.result;
   if (!Array.isArray(tracks)) {
     throw new Error(`Invalid ${command} response`);
