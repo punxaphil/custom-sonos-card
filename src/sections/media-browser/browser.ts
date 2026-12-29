@@ -56,6 +56,7 @@ export class MediaBrowserBrowser extends LitElement {
   private massConfigEntryId = '';
   private massQueueConfigEntryId = '';
   private favoritesRequestId = 0;
+  private musicAssistantUsername?: string;
   private favoriteMutationSeq = 0;
   private favoriteMutations = new Map<string, { seq: number; favorite: boolean }>();
   @query('sonos-ha-media-player-browse') private mediaBrowser?: HaMediaPlayerBrowse;
@@ -78,11 +79,26 @@ export class MediaBrowserBrowser extends LitElement {
     }
   }
 
+  protected willUpdate(changedProperties: Map<string, unknown>) {
+    if (changedProperties.has('store') && this.musicAssistantService && this.store.config.musicAssistantUsername !== this.musicAssistantUsername) {
+      // The configured Music Assistant user changed while mounted:
+      // drop the old account's cached hearts and rediscover as the
+      // new user instead of keeping the previous account's favorites.
+      this.favoritesRequestId++;
+      this.favoriteUris = new Set();
+      musicAssistantCache.delete(this.store.config);
+      if (this.isMusicAssistant) {
+        void this.discoverMusicAssistant();
+      }
+    }
+  }
+
   private get isMusicAssistant(): boolean {
     return this.store.config.entityPlatform === 'music_assistant';
   }
 
   private async discoverMusicAssistant() {
+    this.musicAssistantUsername = this.store.config.musicAssistantUsername;
     this.musicAssistantService = new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
     const cached = musicAssistantCache.get(this.store.config);
     if (cached) {

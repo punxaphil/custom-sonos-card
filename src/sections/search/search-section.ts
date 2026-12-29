@@ -31,6 +31,7 @@ export class Search extends LitElement {
   @state() private viewMode: SearchViewMode = 'list';
   @state() private operationProgress: OperationProgress | null = null;
   private lastWhitelistKey: string | null = null;
+  private musicAssistantUsername?: string;
 
   @query('sonos-search-results') private searchResults!: SearchResults;
   @query('sonos-search-bar') private searchBar!: SearchBar;
@@ -60,6 +61,16 @@ export class Search extends LitElement {
         this.hasSelection = false;
       }
     }
+    if (changedProperties.has('store') && this.searchService && this.store.config.musicAssistantUsername !== this.musicAssistantUsername) {
+      // The configured Music Assistant user changed while mounted:
+      // recreate the service so searches read the new user's library
+      // and favorite flags, and refresh the current search.
+      this.musicAssistantUsername = this.store.config.musicAssistantUsername;
+      this.musicAssistantService = new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
+      if (this.searchText.trim()) {
+        this.searchService.scheduleSearch(this.searchText, this.mediaTypes, this.libraryFilter, this.searchConfig);
+      }
+    }
     if (changedProperties.has('store') && this.searchService) {
       // The whitelist changed on a mounted section: drop selections it
       // no longer allows and refresh an active search, so hidden types
@@ -75,6 +86,7 @@ export class Search extends LitElement {
       }
     }
     if (changedProperties.has('store') && !this.searchService) {
+      this.musicAssistantUsername = this.store.config.musicAssistantUsername;
       this.musicAssistantService = new MusicAssistantService(this.store.hass, this.store.config.musicAssistantUsername);
       this.searchService = new SearchService(this);
       this.lastWhitelistKey = JSON.stringify(this.searchConfig.showOnlyMediaTypes ?? null);

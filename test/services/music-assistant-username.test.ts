@@ -87,6 +87,21 @@ describe('Music Assistant username (per-user favorites, #950)', () => {
     expect(uris).toEqual(new Set(['library://radio/5']));
   });
 
+  it('keeps scoped heart refreshes on the service account after the empty-result fallback', async () => {
+    const { service, callWS } = makeService('johan');
+    callWS.mockImplementation(async (request) => ({
+      response: {
+        items: !request.service_data.username && request.service_data.media_type === 'radio' ? [RADIO] : [],
+      },
+    }));
+
+    expect(await service.getFavoriteUris('mass-entry')).toEqual(new Set(['library://radio/5']));
+    // A later scoped refresh must not flip back to the user's empty set.
+    expect(await service.getFavoriteUris('mass-entry', ['radio'])).toEqual(new Set(['library://radio/5']));
+    const scopedCall = callWS.mock.calls[callWS.mock.calls.length - 1][0];
+    expect(scopedCall.service_data.username).toBeUndefined();
+  });
+
   it('does not fall back when a configured username has no favorites', async () => {
     const { service, callWS } = makeService('johan', 'Admin');
     callWS.mockImplementation(async (request) => ({
