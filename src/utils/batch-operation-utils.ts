@@ -96,7 +96,7 @@ export function getParallelBatch(sortedIndices: number[], maxParallel = 50): num
 
 /**
  * Recalculate remaining indices after some have been deleted.
- * Adjusts indices that were after the deleted items.
+ * Shifts each index down by the number of deleted items before it.
  */
 export function recalculateIndicesAfterDeletion(remaining: number[], deleted: number[]): number[] {
   if (deleted.length === 0) {
@@ -104,8 +104,6 @@ export function recalculateIndicesAfterDeletion(remaining: number[], deleted: nu
   }
 
   const deletedSet = new Set(deleted);
-  const maxDeleted = Math.max(...deleted);
-  const deleteCount = deleted.length;
 
-  return remaining.filter((i) => !deletedSet.has(i)).map((i) => (i > maxDeleted ? i - deleteCount : i));
+  return remaining.filter((i) => !deletedSet.has(i)).map((i) => i - deleted.filter((d) => d < i).length);
 }
