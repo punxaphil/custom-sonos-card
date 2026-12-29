@@ -111,13 +111,23 @@ class PlayerControls extends LitElement {
     await this.store.mediaControlService.volumeUp(this.getVolumePlayer(), !this.store.config.player?.volumeEntityId);
   };
   private rewind = async () => {
-    const stepSize = this.store.config.player?.fastForwardAndRewindStepSizeSeconds || 15;
-    await this.store.mediaControlService.seek(this.store.activePlayer, this.store.activePlayer.attributes.media_position - stepSize);
+    await this.seekBy(-this.seekStepSize);
   };
   private fastForward = async () => {
-    const stepSize = this.store.config.player?.fastForwardAndRewindStepSizeSeconds || 15;
-    await this.store.mediaControlService.seek(this.store.activePlayer, this.store.activePlayer.attributes.media_position + stepSize);
+    await this.seekBy(this.seekStepSize);
   };
+
+  private get seekStepSize() {
+    return this.store.config.player?.fastForwardAndRewindStepSizeSeconds || 15;
+  }
+
+  // media_position is only the position at media_position_updated_at, so add the time played since then.
+  private async seekBy(seconds: number) {
+    const player = this.store.activePlayer;
+    const { media_position: position = 0, media_position_updated_at: updatedAt } = player.attributes;
+    const elapsed = player.isPlaying() && updatedAt ? (Date.now() - new Date(updatedAt).getTime()) / 1000 : 0;
+    await this.store.mediaControlService.seek(player, Math.max(0, position + elapsed + seconds));
+  }
 
   static get styles() {
     return css`
