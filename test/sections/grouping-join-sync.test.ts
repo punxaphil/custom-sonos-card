@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Grouping } from '../../src/sections/grouping/grouping-section';
 import { isGroupSynced, waitForGroupSync } from '../../src/sections/grouping/grouping-utils';
 import Store from '../../src/model/store';
+import { getGroupingChanges } from '../../src/utils/utils';
+import { GroupingItem } from '../../src/model/grouping-item';
+import MediaControlService from '../../src/services/media-control-service';
+import HassService from '../../src/services/hass-service';
 
 if (!customElements.get('sonos-grouping')) {
   customElements.define('sonos-grouping', Grouping);
@@ -159,5 +163,44 @@ describe('applyGrouping join verification', () => {
     await applied;
     expect(harness.activatePredefinedGroup).toHaveBeenCalled();
     expect(harness.notifications).toEqual(['Timeout while waiting for Sonos player to join the group Vardagsrum: Vardagsrum, Kontor, Kök']);
+  });
+});
+
+describe('misconfigured grouping protection', () => {
+  it('dedupes duplicate players and never asks the new main player to join itself', () => {
+    const item = (id: string, isSelected: boolean) => ({ player: { id }, isSelected }) as unknown as GroupingItem;
+    // Active player TV is deselected, so Vardagsrum becomes the new main;
+    // the config lists Vardagsrum and Kontor twice.
+    const items = [
+      item('media_player.tv', false),
+      item('media_player.vardagsrum', true),
+      item('media_player.vardagsrum', true),
+      item('media_player.kontor', true),
+      item('media_player.kontor', true),
+    ];
+    const result = getGroupingChanges(items, ['media_player.tv'], 'media_player.tv');
+    expect(result).toEqual({
+      unJoin: ['media_player.tv'],
+      join: ['media_player.kontor'],
+      newMainPlayer: 'media_player.vardagsrum',
+    });
+  });
+
+  it('join service call drops duplicates and the leader, and skips an empty join', async () => {
+    const callMediaService = vi.fn(async () => undefined);
+    const service = new MediaControlService({ callMediaService } as unknown as HassService, { type: 'custom:sonos-card' });
+    await service.join('media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.kontor', 'media_player.kontor', 'media_player.kok']);
+    expect(callMediaService).toHaveBeenCalledExactlyOnceWith(
+      'join',
+      { entity_id: 'media_player.vardagsrum', group_members: ['media_player.kontor', 'media_player.kok'] },
+      { notifyOnError: false },
+    );
+    await service.join('media_player.vardagsrum', ['media_player.vardagsrum']);
+    expect(callMediaService).toHaveBeenCalledOnce();
+  });
+
+  it('duplicate expected ids do not block sync', () => {
+    const store = storeWithGroup('media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.kontor']);
+    expect(isGroupSynced(store, 'media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.vardagsrum', 'media_player.kontor'])).toBe(true);
   });
 });
