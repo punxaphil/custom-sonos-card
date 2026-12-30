@@ -1,0 +1,163 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Grouping } from '../../src/sections/grouping/grouping-section';
+import { isGroupSynced, waitForGroupSync } from '../../src/sections/grouping/grouping-utils';
+import Store from '../../src/model/store';
+
+if (!customElements.get('sonos-grouping')) {
+  customElements.define('sonos-grouping', Grouping);
+}
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
+
+function storeWithGroup(mainId: string, groupMembers: string[]): Store {
+  return {
+    hass: { states: { [mainId]: { entity_id: mainId, attributes: { group_members: groupMembers } } } },
+  } as unknown as Store;
+}
+
+describe('isGroupSynced', () => {
+  it('is synced when every expected player is a member, even with extra members the card does not know', () => {
+    const store = storeWithGroup('media_player.vardagsrum', [
+      'media_player.vardagsrum',
+      'media_player.kontor',
+      'media_player.vardagsrum_lampa',
+      'media_player.badrum_nere',
+    ]);
+    expect(isGroupSynced(store, 'media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.kontor'])).toBe(true);
+  });
+
+  it('is not synced while a removed player is still a member', () => {
+    const store = storeWithGroup('media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.tv']);
+    expect(isGroupSynced(store, 'media_player.vardagsrum', ['media_player.vardagsrum'], ['media_player.tv'])).toBe(false);
+  });
+
+  it('counts the coordinator as a member even when group_members omits it', () => {
+    const store = storeWithGroup('media_player.ma_kok', ['media_player.ma_hall']);
+    expect(isGroupSynced(store, 'media_player.ma_kok', ['media_player.ma_kok', 'media_player.ma_hall'])).toBe(true);
+  });
+
+  it('waitForGroupSync resolves true once the state catches up and false on timeout', async () => {
+    vi.useFakeTimers();
+    let store = storeWithGroup('media_player.vardagsrum', ['media_player.vardagsrum']);
+    const synced = waitForGroupSync(() => store, 'media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.kok'], {
+      timeout: 5000,
+      pollInterval: 500,
+    });
+    store = storeWithGroup('media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.kok', 'media_player.extra']);
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(synced).resolves.toBe(true);
+
+    const timedOut = waitForGroupSync(() => store, 'media_player.vardagsrum', ['media_player.missing'], {
+      timeout: 1000,
+      pollInterval: 500,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(timedOut).resolves.toBe(false);
+  });
+});
+
+interface GroupingHarness {
+  section: Grouping;
+  join: ReturnType<typeof vi.fn>;
+  unJoin: ReturnType<typeof vi.fn>;
+  activatePredefinedGroup: ReturnType<typeof vi.fn>;
+  notifications: string[];
+  setGroupMembers: (members: string[]) => void;
+}
+
+/**
+ * Active player Vardagsrum alone; the predefined group adds Kontor and Kök,
+ * so apply runs join + predefined activation.
+ */
+function groupingHarness(joinImpl: () => Promise<void>, unJoinImpl: () => Promise<void> = async () => undefined): GroupingHarness {
+  const main = { id: 'media_player.vardagsrum', name: 'Vardagsrum', attributes: {}, members: [], hasMember: () => false };
+  const kontor = { id: 'media_player.kontor', name: 'Kontor', attributes: {}, members: [], hasMember: () => false };
+  const kok = { id: 'media_player.kok', name: 'Kök', attributes: {}, members: [], hasMember: () => false };
+  const players = [main, kontor, kok];
+  const join = vi.fn(joinImpl);
+  const unJoin = vi.fn(unJoinImpl);
+  const activatePredefinedGroup = vi.fn(async () => undefined);
+  const notifications: string[] = [];
+  const hass = {
+    localize: () => '',
+    states: {
+      'media_player.vardagsrum': { entity_id: 'media_player.vardagsrum', attributes: { group_members: ['media_player.vardagsrum'] } },
+    },
+  };
+  const section = document.createElement('sonos-grouping') as Grouping;
+  section.store = {
+    hass,
+    config: { grouping: {} },
+    activePlayer: main,
+    allMediaPlayers: players,
+    allGroups: [main],
+    predefinedGroups: [],
+    getJoinedPlayerIds: () => [main.id],
+    getJoinedAndNotJoinedCounts: () => ({ joinedCount: 1, notJoinedCount: 2 }),
+    mediaControlService: { join, unJoin, activatePredefinedGroup },
+  } as unknown as Grouping['store'];
+  document.body.append(section);
+  section.addEventListener('hass-notification', (e) => notifications.push((e as CustomEvent).detail.message));
+  const internals = section as unknown as {
+    groupingItems: unknown[];
+    selectedPredefinedGroup: unknown;
+  };
+  internals.groupingItems = players.map((player) => ({ player, isSelected: true, isMain: player === main, isModified: true }));
+  internals.selectedPredefinedGroup = { name: 'Inne (ej TV)', entities: players.map((player) => ({ player })) };
+  return {
+    section,
+    join,
+    unJoin,
+    activatePredefinedGroup,
+    notifications,
+    setGroupMembers: (members: string[]) => {
+      hass.states['media_player.vardagsrum'].attributes.group_members = members;
+    },
+  };
+}
+
+describe('applyGrouping join verification', () => {
+  it('finishes as soon as the group state shows the join, even while the service call hangs in HA\u2019s wait', async () => {
+    vi.useFakeTimers();
+    const harness = groupingHarness(() => new Promise<void>(() => undefined));
+    const applied = harness.section.applyGrouping();
+    harness.setGroupMembers(['media_player.vardagsrum', 'media_player.kontor', 'media_player.kok', 'media_player.vardagsrum_lampa']);
+    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1000);
+    await applied;
+    expect(harness.join).toHaveBeenCalledWith('media_player.vardagsrum', ['media_player.kontor', 'media_player.kok']);
+    expect(harness.activatePredefinedGroup).toHaveBeenCalled();
+    expect(harness.notifications).toEqual([]);
+  });
+
+  it('ignores the HA join timeout error when the speakers actually joined and still applies the predefined group', async () => {
+    vi.useFakeTimers();
+    const harness = groupingHarness(async () => {
+      throw new Error('Timeout while waiting for Sonos player to join the group Vardagsrum: Vardagsrum, Kontor, Kök');
+    });
+    harness.setGroupMembers(['media_player.vardagsrum', 'media_player.kontor', 'media_player.kok']);
+    const applied = harness.section.applyGrouping();
+    await vi.advanceTimersByTimeAsync(1000);
+    await applied;
+    expect(harness.activatePredefinedGroup).toHaveBeenCalled();
+    expect(harness.notifications).toEqual([]);
+  });
+
+  it('surfaces the error only when the group never reaches the wanted state, and still applies the predefined group', async () => {
+    vi.useFakeTimers();
+    const harness = groupingHarness(async () => {
+      throw new Error('Timeout while waiting for Sonos player to join the group Vardagsrum: Vardagsrum, Kontor, Kök');
+    });
+    const applied = harness.section.applyGrouping();
+    // Service call settles with the error, then the sync grace period expires
+    // without Kontor/Kök ever appearing in the group.
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await applied;
+    expect(harness.activatePredefinedGroup).toHaveBeenCalled();
+    expect(harness.notifications).toEqual(['Timeout while waiting for Sonos player to join the group Vardagsrum: Vardagsrum, Kontor, Kök']);
+  });
+});

@@ -17,16 +17,27 @@ export default class MediaControlService {
   }
 
   async join(main: string, memberIds: string[]) {
-    await this.hassService.callMediaService('join', {
-      entity_id: main,
-      group_members: memberIds,
-    });
+    // No frontend error toast: Home Assistant's Sonos join wait regularly
+    // times out even though every speaker joined, and the grouping section
+    // verifies the observed group state and only surfaces real failures.
+    await this.hassService.callMediaService(
+      'join',
+      {
+        entity_id: main,
+        group_members: memberIds,
+      },
+      { notifyOnError: false },
+    );
   }
 
   async unJoin(playerIds: string[]) {
-    await this.hassService.callMediaService('unjoin', {
-      entity_id: playerIds,
-    });
+    await this.hassService.callMediaService(
+      'unjoin',
+      {
+        entity_id: playerIds,
+      },
+      { notifyOnError: false },
+    );
   }
 
   async activatePredefinedGroup(pg: PredefinedGroup) {

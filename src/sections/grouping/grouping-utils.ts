@@ -36,22 +36,52 @@ export function buildGroupingItems(store: Store, modifiedItems: string[]): Group
   return items;
 }
 
-export function waitForGroupSync(getStore: () => Store, mainPlayerId: string, expectedIds: string[]): Promise<void> {
+export interface GroupSyncOptions {
+  absentIds?: string[];
+  timeout?: number;
+  pollInterval?: number;
+}
+
+/**
+ * Whether the main player's group already reflects the wanted change: every
+ * expected player is a member and no removed player still is. Extra members
+ * the card does not know about (excluded entities, other clients grouping in
+ * parallel) must not block this — Home Assistant's own join wait requires an
+ * exact member set and regularly times out even though the join succeeded,
+ * so the card verifies against the observed state instead.
+ */
+export function isGroupSynced(store: Store, mainPlayerId: string, expectedIds: string[], absentIds: string[] = []): boolean {
+  const mainEntity = store.hass.states[mainPlayerId];
+  if (!mainEntity) {
+    return false;
+  }
+  // The coordinator belongs to its own group even on platforms whose
+  // group_members list omits it.
+  const actualIds = new Set([mainPlayerId, ...getGroupPlayerIds(mainEntity)]);
+  return expectedIds.every((id) => actualIds.has(id)) && absentIds.every((id) => !actualIds.has(id));
+}
+
+export function waitForGroupSync(
+  getStore: () => Store,
+  mainPlayerId: string,
+  expectedIds: string[],
+  { absentIds = [], timeout = SYNC_TIMEOUT, pollInterval = SYNC_POLL_INTERVAL }: GroupSyncOptions = {},
+): Promise<boolean> {
   return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
+    if (isGroupSynced(getStore(), mainPlayerId, expectedIds, absentIds)) {
+      resolve(true);
+      return;
+    }
+    const timeoutTimer = setTimeout(() => {
       clearInterval(poll);
-      resolve();
-    }, SYNC_TIMEOUT);
+      resolve(isGroupSynced(getStore(), mainPlayerId, expectedIds, absentIds));
+    }, timeout);
     const poll = setInterval(() => {
-      const mainEntity = getStore().hass.states[mainPlayerId];
-      if (mainEntity) {
-        const actualIds = getGroupPlayerIds(mainEntity).sort();
-        if (actualIds.length === expectedIds.length && actualIds.every((id, i) => id === expectedIds[i])) {
-          clearInterval(poll);
-          clearTimeout(timeout);
-          resolve();
-        }
+      if (isGroupSynced(getStore(), mainPlayerId, expectedIds, absentIds)) {
+        clearInterval(poll);
+        clearTimeout(timeoutTimer);
+        resolve(true);
       }
-    }, SYNC_POLL_INTERVAL);
+    }, pollInterval);
   });
 }
