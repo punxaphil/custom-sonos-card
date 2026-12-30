@@ -61,27 +61,53 @@ export function isGroupSynced(store: Store, mainPlayerId: string, expectedIds: s
   return expectedIds.every((id) => actualIds.has(id)) && absentIds.every((id) => !actualIds.has(id));
 }
 
-export function waitForGroupSync(
+/**
+ * Whether every removed player is standalone in its own observed group.
+ * Checking only their absence from the destination group is not enough: when
+ * switching from an existing A+B group to standalone C, A and B are already
+ * absent from C even if the unjoin never happened.
+ */
+export function isUnjoined(store: Store, playerIds: string[]): boolean {
+  return playerIds.every((id) => {
+    const entity = store.hass.states[id];
+    if (!entity || entity.state === 'unavailable') {
+      // Nothing observable to wait for; a misconfigured or unavailable
+      // player must not block grouping.
+      return true;
+    }
+    return getGroupPlayerIds(entity).every((memberId) => memberId === id);
+  });
+}
+
+export function waitForCondition(
   getStore: () => Store,
-  mainPlayerId: string,
-  expectedIds: string[],
-  { absentIds = [], timeout = SYNC_TIMEOUT, pollInterval = SYNC_POLL_INTERVAL }: GroupSyncOptions = {},
+  condition: (store: Store) => boolean,
+  { timeout = SYNC_TIMEOUT, pollInterval = SYNC_POLL_INTERVAL }: Omit<GroupSyncOptions, 'absentIds'> = {},
 ): Promise<boolean> {
   return new Promise((resolve) => {
-    if (isGroupSynced(getStore(), mainPlayerId, expectedIds, absentIds)) {
+    if (condition(getStore())) {
       resolve(true);
       return;
     }
     const timeoutTimer = setTimeout(() => {
       clearInterval(poll);
-      resolve(isGroupSynced(getStore(), mainPlayerId, expectedIds, absentIds));
+      resolve(condition(getStore()));
     }, timeout);
     const poll = setInterval(() => {
-      if (isGroupSynced(getStore(), mainPlayerId, expectedIds, absentIds)) {
+      if (condition(getStore())) {
         clearInterval(poll);
         clearTimeout(timeoutTimer);
         resolve(true);
       }
     }, pollInterval);
   });
+}
+
+export function waitForGroupSync(
+  getStore: () => Store,
+  mainPlayerId: string,
+  expectedIds: string[],
+  { absentIds = [], timeout = SYNC_TIMEOUT, pollInterval = SYNC_POLL_INTERVAL }: GroupSyncOptions = {},
+): Promise<boolean> {
+  return waitForCondition(getStore, (store) => isGroupSynced(store, mainPlayerId, expectedIds, absentIds), { timeout, pollInterval });
 }

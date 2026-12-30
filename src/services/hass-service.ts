@@ -28,8 +28,8 @@ export default class HassService {
     }
   }
 
-  async callMediaService(service: string, inOptions: ServiceCallRequest['serviceData'], options?: { notifyOnError?: boolean }) {
-    await this.callWithLoader(() => {
+  async callMediaService(service: string, inOptions: ServiceCallRequest['serviceData'], options?: { notifyOnError?: boolean; skipLoader?: boolean }) {
+    const call = () => {
       if (options?.notifyOnError === undefined) {
         return this.hass.callService('media_player', service, inOptions);
       }
@@ -45,7 +45,14 @@ export default class HassService {
         notifyOnError?: boolean,
       ) => Promise<void>;
       return callService('media_player', service, inOptions, undefined, options.notifyOnError);
-    });
+    };
+    if (options?.skipLoader) {
+      // The grouping section has its own spinner tied to observed state;
+      // the card-level loader would otherwise spin until HA's call settles.
+      await call();
+    } else {
+      await this.callWithLoader(call);
+    }
   }
 
   async callService(domain: string, service: string, serviceData?: Record<string, unknown>) {

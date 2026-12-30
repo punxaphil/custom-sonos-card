@@ -35,7 +35,7 @@ export default class MediaControlService {
         entity_id: main,
         group_members: members,
       },
-      { notifyOnError: false },
+      { notifyOnError: false, skipLoader: true },
     );
   }
 
@@ -49,7 +49,7 @@ export default class MediaControlService {
       {
         entity_id: members,
       },
-      { notifyOnError: false },
+      { notifyOnError: false, skipLoader: true },
     );
   }
 

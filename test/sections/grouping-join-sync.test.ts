@@ -193,7 +193,7 @@ describe('misconfigured grouping protection', () => {
     expect(callMediaService).toHaveBeenCalledExactlyOnceWith(
       'join',
       { entity_id: 'media_player.vardagsrum', group_members: ['media_player.kontor', 'media_player.kok'] },
-      { notifyOnError: false },
+      { notifyOnError: false, skipLoader: true },
     );
     await service.join('media_player.vardagsrum', ['media_player.vardagsrum']);
     expect(callMediaService).toHaveBeenCalledOnce();
@@ -202,5 +202,33 @@ describe('misconfigured grouping protection', () => {
   it('duplicate expected ids do not block sync', () => {
     const store = storeWithGroup('media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.kontor']);
     expect(isGroupSynced(store, 'media_player.vardagsrum', ['media_player.vardagsrum', 'media_player.vardagsrum', 'media_player.kontor'])).toBe(true);
+  });
+});
+
+describe('unjoin verification', () => {
+  it('is not fooled by removed players being absent from the destination while still grouped together', async () => {
+    const { isUnjoined } = await import('../../src/sections/grouping/grouping-utils');
+    const store = {
+      hass: {
+        states: {
+          'media_player.a': { entity_id: 'media_player.a', state: 'playing', attributes: { group_members: ['media_player.a', 'media_player.b'] } },
+          'media_player.b': { entity_id: 'media_player.b', state: 'playing', attributes: { group_members: ['media_player.a', 'media_player.b'] } },
+          'media_player.c': { entity_id: 'media_player.c', state: 'playing', attributes: { group_members: ['media_player.c'] } },
+        },
+      },
+    } as unknown as Store;
+    expect(isUnjoined(store, ['media_player.a', 'media_player.b'])).toBe(false);
+    expect(isUnjoined(store, ['media_player.c'])).toBe(true);
+    expect(isUnjoined(store, ['media_player.unknown'])).toBe(true);
+  });
+
+  it('reports a timeout when the service succeeds but the group never syncs', async () => {
+    vi.useFakeTimers();
+    const harness = groupingHarness(async () => undefined);
+    const applied = harness.section.applyGrouping();
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await applied;
+    expect(harness.notifications).toEqual(['Timed out waiting for the group to update']);
   });
 });

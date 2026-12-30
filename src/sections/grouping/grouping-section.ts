@@ -7,7 +7,7 @@ import { MediaPlayer } from '../../model/media-player';
 import { PredefinedGroup } from '../../types';
 import { GroupingItem } from '../../model/grouping-item';
 import { groupingSectionStyles } from './grouping-section.styles';
-import { buildGroupingItems, waitForGroupSync } from './grouping-utils';
+import { buildGroupingItems, isGroupSynced, isUnjoined, waitForCondition } from './grouping-utils';
 import './grouping-actions';
 import './grouping-item-row';
 
@@ -17,7 +17,8 @@ const POST_SYNC_DELAY = 1000;
 const SYNC_GRACE_TIMEOUT = 5000;
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  // HA WebSocket failures can be plain { code, message } objects.
+  return error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
 }
 
 export class Grouping extends LitElement {
@@ -149,15 +150,15 @@ export class Grouping extends LitElement {
   private async executeChanges(join: string[], unJoin: string[], mainPlayer: string, expectedIds: string[]): Promise<string | undefined> {
     let error: string | undefined;
     if (join.length) {
-      error = await this.runGroupingCall(this.store.mediaControlService.join(mainPlayer, join), mainPlayer, expectedIds, []);
+      error = await this.runGroupingCall(this.store.mediaControlService.join(mainPlayer, join), (store) => isGroupSynced(store, mainPlayer, expectedIds));
     }
     if (unJoin.length) {
-      error = (await this.runGroupingCall(this.store.mediaControlService.unJoin(unJoin), mainPlayer, [], unJoin)) ?? error;
+      error = (await this.runGroupingCall(this.store.mediaControlService.unJoin(unJoin), (store) => isUnjoined(store, unJoin))) ?? error;
     }
     return error;
   }
 
-  private async runGroupingCall(call: Promise<void>, mainPlayer: string, expectedIds: string[], absentIds: string[]): Promise<string | undefined> {
+  private async runGroupingCall(call: Promise<void>, isSynced: (store: Store) => boolean): Promise<string | undefined> {
     let callError: unknown;
     const settled = call.then(
       () => 'settled' as const,
@@ -166,9 +167,7 @@ export class Grouping extends LitElement {
         return 'settled' as const;
       },
     );
-    const synced = waitForGroupSync(() => this.store, mainPlayer, expectedIds, { absentIds }).then((ok) =>
-      ok ? ('synced' as const) : ('sync-timeout' as const),
-    );
+    const synced = waitForCondition(() => this.store, isSynced).then((ok) => (ok ? ('synced' as const) : ('sync-timeout' as const)));
     const first = await Promise.race([synced, settled]);
     if (first === 'synced') {
       // The group already shows the wanted state; the service call may still
@@ -177,10 +176,10 @@ export class Grouping extends LitElement {
       return undefined;
     }
     if (first === 'settled') {
-      if (await waitForGroupSync(() => this.store, mainPlayer, expectedIds, { absentIds, timeout: SYNC_GRACE_TIMEOUT })) {
+      if (await waitForCondition(() => this.store, isSynced, { timeout: SYNC_GRACE_TIMEOUT })) {
         return undefined;
       }
-      return callError ? errorMessage(callError) : undefined;
+      return callError ? errorMessage(callError) : 'Timed out waiting for the group to update';
     }
     // State never synced within the sync timeout while the call is still
     // pending: stop blocking the UI on it and report the failure. The call's
