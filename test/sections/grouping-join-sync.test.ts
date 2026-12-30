@@ -76,11 +76,16 @@ interface GroupingHarness {
  * Active player Vardagsrum alone; the predefined group adds Kontor and Kök,
  * so apply runs join + predefined activation.
  */
-function groupingHarness(joinImpl: () => Promise<void>, unJoinImpl: () => Promise<void> = async () => undefined): GroupingHarness {
+function groupingHarness(
+  joinImpl: () => Promise<void>,
+  unJoinImpl: () => Promise<void> = async () => undefined,
+  withDeselectedJoinedTv = false,
+): GroupingHarness {
   const main = { id: 'media_player.vardagsrum', name: 'Vardagsrum', attributes: {}, members: [], hasMember: () => false };
   const kontor = { id: 'media_player.kontor', name: 'Kontor', attributes: {}, members: [], hasMember: () => false };
   const kok = { id: 'media_player.kok', name: 'Kök', attributes: {}, members: [], hasMember: () => false };
-  const players = [main, kontor, kok];
+  const tv = { id: 'media_player.tv', name: 'TV', attributes: {}, members: [], hasMember: () => false };
+  const players = withDeselectedJoinedTv ? [main, kontor, kok, tv] : [main, kontor, kok];
   const join = vi.fn(joinImpl);
   const unJoin = vi.fn(unJoinImpl);
   const activatePredefinedGroup = vi.fn(async () => undefined);
@@ -88,7 +93,16 @@ function groupingHarness(joinImpl: () => Promise<void>, unJoinImpl: () => Promis
   const hass = {
     localize: () => '',
     states: {
-      'media_player.vardagsrum': { entity_id: 'media_player.vardagsrum', attributes: { group_members: ['media_player.vardagsrum'] } },
+      'media_player.vardagsrum': {
+        entity_id: 'media_player.vardagsrum',
+        state: 'playing',
+        attributes: { group_members: withDeselectedJoinedTv ? ['media_player.vardagsrum', 'media_player.tv'] : ['media_player.vardagsrum'] },
+      },
+      'media_player.tv': {
+        entity_id: 'media_player.tv',
+        state: 'playing',
+        attributes: { group_members: ['media_player.vardagsrum', 'media_player.tv'] },
+      },
     },
   };
   const section = document.createElement('sonos-grouping') as Grouping;
@@ -99,7 +113,7 @@ function groupingHarness(joinImpl: () => Promise<void>, unJoinImpl: () => Promis
     allMediaPlayers: players,
     allGroups: [main],
     predefinedGroups: [],
-    getJoinedPlayerIds: () => [main.id],
+    getJoinedPlayerIds: () => (withDeselectedJoinedTv ? [main.id, tv.id] : [main.id]),
     getJoinedAndNotJoinedCounts: () => ({ joinedCount: 1, notJoinedCount: 2 }),
     mediaControlService: { join, unJoin, activatePredefinedGroup },
   } as unknown as Grouping['store'];
@@ -109,7 +123,12 @@ function groupingHarness(joinImpl: () => Promise<void>, unJoinImpl: () => Promis
     groupingItems: unknown[];
     selectedPredefinedGroup: unknown;
   };
-  internals.groupingItems = players.map((player) => ({ player, isSelected: true, isMain: player === main, isModified: true }));
+  internals.groupingItems = players.map((player) => ({
+    player,
+    isSelected: player !== tv,
+    isMain: player === main,
+    isModified: true,
+  }));
   internals.selectedPredefinedGroup = { name: 'Inne (ej TV)', entities: players.map((player) => ({ player })) };
   return {
     section,
@@ -119,6 +138,9 @@ function groupingHarness(joinImpl: () => Promise<void>, unJoinImpl: () => Promis
     notifications,
     setGroupMembers: (members: string[]) => {
       hass.states['media_player.vardagsrum'].attributes.group_members = members;
+      if (!members.includes('media_player.tv')) {
+        hass.states['media_player.tv'].attributes.group_members = ['media_player.tv'];
+      }
     },
   };
 }
@@ -230,5 +252,53 @@ describe('unjoin verification', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await applied;
     expect(harness.notifications).toEqual(['Timed out waiting for the group to update']);
+  });
+});
+
+describe('coordinator change and unjoin scenarios', () => {
+  it('builds the join list from selected players when the coordinator changes', () => {
+    const item = (id: string, isSelected: boolean) => ({ player: { id }, isSelected }) as unknown as GroupingItem;
+    // A+C grouped, B listed before C; switching to B+C must join C to B even
+    // though C belonged to the old group.
+    const items = [item('media_player.a', false), item('media_player.b', true), item('media_player.c', true)];
+    const result = getGroupingChanges(items, ['media_player.a', 'media_player.c'], 'media_player.a');
+    expect(result).toEqual({ unJoin: ['media_player.a'], join: ['media_player.c'], newMainPlayer: 'media_player.b' });
+  });
+
+  it('runs unjoin after a failed join and finishes it on observed state while its call hangs', async () => {
+    vi.useFakeTimers();
+    const harness = groupingHarness(
+      async () => {
+        throw new Error('join timeout');
+      },
+      () => new Promise<void>(() => undefined),
+      true,
+    );
+    const applied = harness.section.applyGrouping();
+    // Join fails but the speakers are in; TV is then removed from the group.
+    harness.setGroupMembers(['media_player.vardagsrum', 'media_player.kontor', 'media_player.kok']);
+    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1000);
+    await applied;
+    expect(harness.unJoin).toHaveBeenCalledWith(['media_player.tv']);
+    expect(harness.activatePredefinedGroup).toHaveBeenCalled();
+    expect(harness.notifications).toEqual([]);
+  });
+
+  it('reports a genuine unjoin timeout when TV stays in the group', async () => {
+    vi.useFakeTimers();
+    const harness = groupingHarness(
+      async () => undefined,
+      async () => {
+        throw new Error('unjoin timeout');
+      },
+      true,
+    );
+    harness.setGroupMembers(['media_player.vardagsrum', 'media_player.kontor', 'media_player.kok', 'media_player.tv']);
+    const applied = harness.section.applyGrouping();
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await applied;
+    expect(harness.notifications).toEqual(['unjoin timeout']);
   });
 });

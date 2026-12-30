@@ -114,13 +114,15 @@ export class Grouping extends LitElement {
     this.modifiedItems = [];
     this.selectedPredefinedGroup = undefined;
     try {
-      const groupingError = await this.executeChanges(join, unJoin, newMainPlayer, expectedIds);
+      const groupingError = await this.executeChanges(join, unJoin, newMainPlayer, expectedIds, activePlayer.id);
+      if (groupingError) {
+        // Before switching sections/players, which can detach this element;
+        // with service-call toasts suppressed this is the only error surface.
+        this.dispatchEvent(customEvent('hass-notification', { message: groupingError }));
+      }
       this.switchActivePlayerIfNeeded(activePlayer, newMainPlayer, unJoin);
       if (selectedPG) {
         await this.store.mediaControlService.activatePredefinedGroup(selectedPG);
-      }
-      if (groupingError) {
-        this.dispatchEvent(customEvent('hass-notification', { message: groupingError }));
       }
       await new Promise((resolve) => setTimeout(resolve, POST_SYNC_DELAY));
     } finally {
@@ -147,13 +149,19 @@ export class Grouping extends LitElement {
    * it, errors only surface when the state never reaches the goal, and one
    * phase failing never skips the other.
    */
-  private async executeChanges(join: string[], unJoin: string[], mainPlayer: string, expectedIds: string[]): Promise<string | undefined> {
+  private async executeChanges(
+    join: string[],
+    unJoin: string[],
+    mainPlayer: string,
+    expectedIds: string[],
+    originalMainId: string,
+  ): Promise<string | undefined> {
     let error: string | undefined;
     if (join.length) {
       error = await this.runGroupingCall(this.store.mediaControlService.join(mainPlayer, join), (store) => isGroupSynced(store, mainPlayer, expectedIds));
     }
     if (unJoin.length) {
-      error = (await this.runGroupingCall(this.store.mediaControlService.unJoin(unJoin), (store) => isUnjoined(store, unJoin))) ?? error;
+      error = (await this.runGroupingCall(this.store.mediaControlService.unJoin(unJoin), (store) => isUnjoined(store, unJoin, originalMainId))) ?? error;
     }
     return error;
   }

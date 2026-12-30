@@ -92,8 +92,11 @@ export function getGroupingChanges(groupingItems: GroupingItem[], joinedPlayers:
 
   if (unJoin.includes(activePlayerId)) {
     newMainPlayer = isSelected[0].player.id;
+    // The coordinator changes: membership in the old group says nothing
+    // about the new one, so every selected player except the new main must
+    // join it — including players that were already in the old group.
+    join = isSelected.map((item) => item.player.id).filter((id) => id !== newMainPlayer);
   }
-  join = join.filter((id) => id !== newMainPlayer);
   return { unJoin, join, newMainPlayer };
 }
 

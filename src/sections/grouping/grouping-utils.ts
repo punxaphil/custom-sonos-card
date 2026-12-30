@@ -67,13 +67,24 @@ export function isGroupSynced(store: Store, mainPlayerId: string, expectedIds: s
  * switching from an existing A+B group to standalone C, A and B are already
  * absent from C even if the unjoin never happened.
  */
-export function isUnjoined(store: Store, playerIds: string[]): boolean {
+export function isUnjoined(store: Store, playerIds: string[], originalMainId?: string): boolean {
+  const originalGroup = originalMainId ? store.hass.states[originalMainId] : undefined;
+  const originalMembers = originalGroup ? getGroupPlayerIds(originalGroup) : [];
   return playerIds.every((id) => {
+    // Still listed by the original group means not removed yet — this also
+    // covers group-player members whose own state has no group_members and
+    // unavailable speakers the coordinator still lists. A departing
+    // coordinator is verified by its own standalone group below instead.
+    if (id !== originalMainId && originalMembers.includes(id)) {
+      return false;
+    }
     const entity = store.hass.states[id];
-    if (!entity || entity.state === 'unavailable') {
-      // Nothing observable to wait for; a misconfigured or unavailable
-      // player must not block grouping.
+    if (!entity) {
+      // Unknown entity not listed by the original group: nothing to wait for.
       return true;
+    }
+    if (entity.state === 'unavailable') {
+      return !originalMembers.includes(id);
     }
     return getGroupPlayerIds(entity).every((memberId) => memberId === id);
   });
