@@ -28,8 +28,31 @@ export default class HassService {
     }
   }
 
-  async callMediaService(service: string, inOptions: ServiceCallRequest['serviceData']) {
-    await this.callWithLoader(() => this.hass.callService('media_player', service, inOptions));
+  async callMediaService(service: string, inOptions: ServiceCallRequest['serviceData'], options?: { notifyOnError?: boolean; skipLoader?: boolean }) {
+    const call = () => {
+      if (options?.notifyOnError === undefined) {
+        return this.hass.callService('media_player', service, inOptions);
+      }
+      // The frontend's callService takes target and notifyOnError after the
+      // service data; custom-card-helpers' type only declares the first four
+      // parameters. Callers that verify the result themselves (grouping)
+      // suppress the frontend's error toast and surface real failures only.
+      const callService = this.hass.callService as (
+        domain: string,
+        service: string,
+        serviceData?: ServiceCallRequest['serviceData'],
+        target?: ServiceCallRequest['target'],
+        notifyOnError?: boolean,
+      ) => Promise<void>;
+      return callService('media_player', service, inOptions, undefined, options.notifyOnError);
+    };
+    if (options?.skipLoader) {
+      // The grouping section has its own spinner tied to observed state;
+      // the card-level loader would otherwise spin until HA's call settles.
+      await call();
+    } else {
+      await this.callWithLoader(call);
+    }
   }
 
   async callService(domain: string, service: string, serviceData?: Record<string, unknown>) {

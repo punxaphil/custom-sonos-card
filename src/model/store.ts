@@ -66,7 +66,11 @@ export default class Store {
     for (const item of configEntities) {
       const predefinedGroupPlayer = this.createPredefinedGroupPlayer(item);
       if (predefinedGroupPlayer) {
-        entities.push(predefinedGroupPlayer);
+        if (entities.some((e) => e.player.id === predefinedGroupPlayer.player.id)) {
+          console.warn(`Duplicate player ${predefinedGroupPlayer.player.id} in predefined group ${configItem.name} ignored`);
+        } else {
+          entities.push(predefinedGroupPlayer);
+        }
       }
     }
     if (entities.length) {
@@ -103,6 +107,10 @@ export default class Store {
       const player = this.allMediaPlayers.find((p) => p.id === pgEntityId);
       if (player) {
         result = { player, volume };
+      } else {
+        // Unknown or excluded from the card's entities: it can never be
+        // grouped by this card, so warn instead of waiting on it.
+        console.warn(`Player ${pgEntityId} in predefined group is not among the card's players and will be ignored`);
       }
     } else {
       console.warn(`Player ${pgEntityId} is unavailable`);

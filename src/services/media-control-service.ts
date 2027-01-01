@@ -17,16 +17,40 @@ export default class MediaControlService {
   }
 
   async join(main: string, memberIds: string[]) {
-    await this.hassService.callMediaService('join', {
-      entity_id: main,
-      group_members: memberIds,
-    });
+    // Last line of defence against a misconfigured card: duplicates and the
+    // leader itself in the member list can never be satisfied as a join.
+    const members = [...new Set(memberIds)].filter((id) => id !== main);
+    if (members.length !== memberIds.length) {
+      console.warn(`Duplicate or leader player in join members ignored: ${memberIds.join(', ')}`);
+    }
+    if (!members.length) {
+      return;
+    }
+    // No frontend error toast: Home Assistant's Sonos join wait regularly
+    // times out even though every speaker joined, and the grouping section
+    // verifies the observed group state and only surfaces real failures.
+    await this.hassService.callMediaService(
+      'join',
+      {
+        entity_id: main,
+        group_members: members,
+      },
+      { notifyOnError: false, skipLoader: true },
+    );
   }
 
   async unJoin(playerIds: string[]) {
-    await this.hassService.callMediaService('unjoin', {
-      entity_id: playerIds,
-    });
+    const members = [...new Set(playerIds)];
+    if (!members.length) {
+      return;
+    }
+    await this.hassService.callMediaService(
+      'unjoin',
+      {
+        entity_id: members,
+      },
+      { notifyOnError: false, skipLoader: true },
+    );
   }
 
   async activatePredefinedGroup(pg: PredefinedGroup) {

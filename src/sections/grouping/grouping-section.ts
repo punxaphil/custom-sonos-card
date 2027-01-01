@@ -7,11 +7,19 @@ import { MediaPlayer } from '../../model/media-player';
 import { PredefinedGroup } from '../../types';
 import { GroupingItem } from '../../model/grouping-item';
 import { groupingSectionStyles } from './grouping-section.styles';
-import { buildGroupingItems, waitForGroupSync } from './grouping-utils';
+import { buildGroupingItems, isGroupSynced, isUnjoined, waitForCondition } from './grouping-utils';
 import './grouping-actions';
 import './grouping-item-row';
 
 const POST_SYNC_DELAY = 1000;
+// After a join/unjoin service call settles, give the observed group state a
+// short grace period to catch up before treating an error as real.
+const SYNC_GRACE_TIMEOUT = 5000;
+
+function errorMessage(error: unknown): string {
+  // HA WebSocket failures can be plain { code, message } objects.
+  return error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error);
+}
 
 export class Grouping extends LitElement {
   @property({ attribute: false }) store!: Store;
@@ -106,9 +114,16 @@ export class Grouping extends LitElement {
     this.modifiedItems = [];
     this.selectedPredefinedGroup = undefined;
     try {
-      await this.executeChanges(join, unJoin, newMainPlayer, selectedPG);
+      const groupingError = await this.executeChanges(join, unJoin, newMainPlayer, expectedIds, activePlayer.id);
+      if (groupingError) {
+        // Before switching sections/players, which can detach this element;
+        // with service-call toasts suppressed this is the only error surface.
+        this.dispatchEvent(customEvent('hass-notification', { message: groupingError }));
+      }
       this.switchActivePlayerIfNeeded(activePlayer, newMainPlayer, unJoin);
-      await waitForGroupSync(() => this.store, newMainPlayer, expectedIds);
+      if (selectedPG) {
+        await this.store.mediaControlService.activatePredefinedGroup(selectedPG);
+      }
       await new Promise((resolve) => setTimeout(resolve, POST_SYNC_DELAY));
     } finally {
       this.applying = false;
@@ -124,16 +139,60 @@ export class Grouping extends LitElement {
     }
   }
 
-  private async executeChanges(join: string[], unJoin: string[], mainPlayer: string, pg?: PredefinedGroup) {
+  /**
+   * Runs the join and unjoin calls, verifying each against the observed group
+   * state instead of trusting the service call. Home Assistant's Sonos join
+   * wait requires an exact member set and regularly times out — spinner
+   * spinning, then an error toast — even though every speaker joined; the
+   * call also used to abort the remaining changes (unjoin, predefined group
+   * volumes) when it threw. Here a phase is done as soon as the state shows
+   * it, errors only surface when the state never reaches the goal, and one
+   * phase failing never skips the other.
+   */
+  private async executeChanges(
+    join: string[],
+    unJoin: string[],
+    mainPlayer: string,
+    expectedIds: string[],
+    originalMainId: string,
+  ): Promise<string | undefined> {
+    let error: string | undefined;
     if (join.length) {
-      await this.store.mediaControlService.join(mainPlayer, join);
+      error = await this.runGroupingCall(this.store.mediaControlService.join(mainPlayer, join), (store) => isGroupSynced(store, mainPlayer, expectedIds));
     }
     if (unJoin.length) {
-      await this.store.mediaControlService.unJoin(unJoin);
+      error = (await this.runGroupingCall(this.store.mediaControlService.unJoin(unJoin), (store) => isUnjoined(store, unJoin, originalMainId))) ?? error;
     }
-    if (pg) {
-      await this.store.mediaControlService.activatePredefinedGroup(pg);
+    return error;
+  }
+
+  private async runGroupingCall(call: Promise<void>, isSynced: (store: Store) => boolean): Promise<string | undefined> {
+    let callError: unknown;
+    const settled = call.then(
+      () => 'settled' as const,
+      (e: unknown) => {
+        callError = e;
+        return 'settled' as const;
+      },
+    );
+    const synced = waitForCondition(() => this.store, isSynced).then((ok) => (ok ? ('synced' as const) : ('sync-timeout' as const)));
+    const first = await Promise.race([synced, settled]);
+    if (first === 'synced') {
+      // The group already shows the wanted state; the service call may still
+      // be sitting in Home Assistant's own wait and eventually time out.
+      // Its error is already captured above, so nothing surfaces.
+      return undefined;
     }
+    if (first === 'settled') {
+      if (await waitForCondition(() => this.store, isSynced, { timeout: SYNC_GRACE_TIMEOUT })) {
+        return undefined;
+      }
+      return callError ? errorMessage(callError) : 'Timed out waiting for the group to update';
+    }
+    // State never synced within the sync timeout while the call is still
+    // pending: stop blocking the UI on it and report the failure. The call's
+    // eventual error stays captured and unshown.
+    return callError ? errorMessage(callError) : 'Timed out waiting for the group to update';
   }
 
   private switchActivePlayerIfNeeded(activePlayer: MediaPlayer, newMainPlayer: string, unJoin: string[]) {

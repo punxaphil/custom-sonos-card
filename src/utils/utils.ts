@@ -77,14 +77,25 @@ export function supportsTurnOn(player: MediaPlayer) {
 }
 
 export function getGroupingChanges(groupingItems: GroupingItem[], joinedPlayers: string[], activePlayerId: string) {
-  const isSelected = groupingItems.filter((item) => item.isSelected);
-  const unJoin = groupingItems.filter((item) => !item.isSelected && joinedPlayers.includes(item.player.id)).map((item) => item.player.id);
-  const join = groupingItems.filter((item) => item.isSelected && !joinedPlayers.includes(item.player.id)).map((item) => item.player.id);
+  // A misconfigured card (duplicate entities, the leader listed as a member)
+  // must never produce a join/unjoin list that cannot succeed: dedupe every
+  // list and never ask the new main player to join itself.
+  const uniqueItems = [...new Map(groupingItems.map((item) => [item.player.id, item])).values()];
+  if (uniqueItems.length !== groupingItems.length) {
+    console.warn('Duplicate players in grouping configuration ignored');
+  }
+  const isSelected = uniqueItems.filter((item) => item.isSelected);
+  const unJoin = uniqueItems.filter((item) => !item.isSelected && joinedPlayers.includes(item.player.id)).map((item) => item.player.id);
+  let join = uniqueItems.filter((item) => item.isSelected && !joinedPlayers.includes(item.player.id)).map((item) => item.player.id);
 
   let newMainPlayer = activePlayerId;
 
   if (unJoin.includes(activePlayerId)) {
     newMainPlayer = isSelected[0].player.id;
+    // The coordinator changes: membership in the old group says nothing
+    // about the new one, so every selected player except the new main must
+    // join it — including players that were already in the old group.
+    join = isSelected.map((item) => item.player.id).filter((id) => id !== newMainPlayer);
   }
   return { unJoin, join, newMainPlayer };
 }
