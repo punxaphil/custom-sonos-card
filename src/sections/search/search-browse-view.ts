@@ -9,9 +9,10 @@ import { toMediaPlayerItem, getMediaTypeIcon, providerLabel, toggleMassItemPrope
 import { scrollContainerToChild } from '../../utils/scroll-utils';
 import '../../components/media-row';
 import '../../components/icon-button';
+import '../../components/play-menu';
 import { mdiAccessPoint, mdiArrowLeft, mdiHeart, mdiHeartOutline, mdiPlay, mdiPlayBoxMultiple, mdiPlaylistPlus, mdiSkipNext, mdiSkipNextCircle } from '@mdi/js';
 import { SearchResultItem } from './search.types';
-import type { EnqueueMode } from '../../types';
+import type { EnqueueMode, PlayMenuAction } from '../../types';
 import type { MusicAssistantService } from '../../services/music-assistant-service';
 
 interface VirtualizerElement extends HTMLElement {
@@ -31,9 +32,13 @@ export class SearchBrowseView extends LitElement {
   @state() private favoriteLoadingIndices = new Set<number>();
   @state() private headerFavorite: boolean | null = null;
   @state() private headerFavoriteLoading = false;
+  @state() private playMenuItem: SearchResultItem | null = null;
   private browseRequestId = 0;
 
   protected willUpdate(changedProperties: PropertyValues): void {
+    if (changedProperties.has('item')) {
+      this.playMenuItem = null;
+    }
     if (changedProperties.has('item') && this.item) {
       this.headerFavorite = null;
       this.loadCollection();
@@ -108,6 +113,20 @@ export class SearchBrowseView extends LitElement {
         }
       </ha-list-base>
       <div class="truncated" ?hidden=${!this.browseTruncated}>Showing the first ${this.browseResults.length} tracks</div>
+      <div
+        class="play-menu-overlay"
+        ?hidden=${!this.playMenuItem}
+        @click=${this.closePlayMenu}
+        @wheel=${(e: Event) => e.preventDefault()}
+        @touchmove=${(e: Event) => e.preventDefault()}
+      >
+        <sonos-play-menu
+          .hasSelection=${true}
+          .inline=${true}
+          @play-menu-action=${this.handleItemPlayAction}
+          @play-menu-close=${this.closePlayMenu}
+        ></sonos-play-menu>
+      </div>
     `;
   }
 
@@ -279,7 +298,26 @@ export class SearchBrowseView extends LitElement {
     if (!browseItem) {
       return;
     }
+    // Tracks offer the same play menu as search results; episodes play directly.
+    if (browseItem.mediaType === 'track') {
+      this.playMenuItem = browseItem;
+      return;
+    }
     await this.store.mediaControlService.playMedia(this.store.activePlayer, toMediaPlayerItem(browseItem), 'play');
+    this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED));
+  }
+
+  private closePlayMenu = () => {
+    this.playMenuItem = null;
+  };
+
+  private async handleItemPlayAction(e: CustomEvent<PlayMenuAction>) {
+    const item = this.playMenuItem;
+    if (!item) {
+      return;
+    }
+    this.playMenuItem = null;
+    await this.musicAssistantService.playMedia(this.store.activePlayer, item.uri, e.detail.enqueue as EnqueueMode, e.detail.radioMode);
     this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED));
   }
 
@@ -308,9 +346,19 @@ export class SearchBrowseView extends LitElement {
           flex: 1;
           min-height: 0;
           overflow: hidden;
+          position: relative;
         }
         [hidden] {
           display: none !important;
+        }
+        .play-menu-overlay {
+          position: absolute;
+          inset: 0;
+          z-index: 10;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(0, 0, 0, 0.3);
         }
         .browse-header {
           display: flex;

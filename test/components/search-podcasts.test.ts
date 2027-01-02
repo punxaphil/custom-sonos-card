@@ -149,6 +149,32 @@ describe('podcast search navigation', () => {
     );
   });
 
+  it('opens the play menu for a clicked track and runs the chosen action', async () => {
+    const track: SearchResultItem = { title: 'Song', uri: 'library://track/1', mediaType: 'track' };
+    const store = createStore();
+    const service: MusicAssistantService = Object.create(MusicAssistantService.prototype);
+    vi.spyOn(service, 'getCollectionItems').mockResolvedValue({ items: [track], truncated: false });
+    const playMedia = vi.spyOn(service, 'playMedia').mockResolvedValue();
+    const element = document.createElement('sonos-search-browse-view') as SearchBrowseView;
+    element.store = store;
+    element.musicAssistantService = service;
+    element.item = { title: 'Album', uri: 'library://album/2', mediaType: 'album' };
+    document.body.appendChild(element);
+    await vi.waitFor(() => expect(element.shadowRoot!.querySelector('sonos-media-row')).not.toBeNull());
+    const overlay = element.shadowRoot!.querySelector('.play-menu-overlay')!;
+    expect(overlay.hasAttribute('hidden')).toBe(true);
+
+    element.shadowRoot!.querySelector<HTMLElement>('sonos-media-row')!.click();
+    await element.updateComplete;
+    expect(overlay.hasAttribute('hidden')).toBe(false);
+    expect(playMedia).not.toHaveBeenCalled();
+
+    overlay.querySelector('sonos-play-menu')!.dispatchEvent(new CustomEvent('play-menu-action', { detail: { enqueue: 'next' } }));
+    expect(playMedia).toHaveBeenCalledWith(store.activePlayer, track.uri, 'next', undefined);
+    await element.updateComplete;
+    expect(overlay.hasAttribute('hidden')).toBe(true);
+  });
+
   it('shows episode loading failures instead of an empty result message', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const service: MusicAssistantService = Object.create(MusicAssistantService.prototype);
